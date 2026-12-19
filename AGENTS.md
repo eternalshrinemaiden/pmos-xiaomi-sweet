@@ -1,0 +1,121 @@
+Это файл для тебя, агент. Оставляй здесь заметки на будущее или другую информацию. Не изменяй эту строку.
+
+# План: поддержка звука на xiaomi-sweet (postmarketOS)
+
+## Цель
+- Полная базовая поддержка звука на Xiaomi Redmi Note 10 Pro (sweet, SM7150).
+- Текущий приоритет: вывод звука на основной динамик — **базово работает**, нужно довести громкость/UCM/стерео.
+- Остальные базовые функции звука — в бэклоге ниже.
+
+## Репозиторий (структура)
+- `patches/linux/` — патчи к ядру v7.1_rc3: `0001` aw88261/aw88263s+PLL+volume+маски, `0002` q6asm reset/wrap, `0003` sm8250 set_fmt для всех codec DAI, `0004` DTS sweet (два усилителя + ACF firmware-name).
+- `ucm/` — `Xiaomi/sweet/HiFi.conf` и `conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf`.
+- `firmware/` — только README/LICENSE/инструкция извлечения; сам `aw882xx_pid_2032_acf.bin` (AW88263S ACF из стокового MIUI) в git не входит, локально лежит в `artifacts/firmware/` и добавлен в `.gitignore`.
+- `scripts/` — `build-modules.sh`, `install-modules.sh`, `install-configs.sh`, `test-four-tone.sh`, `extract-stock-audio.sh`.
+- `docs/` — `hardware.md`, `resources.md` (ссылки на сток и upstream).
+- `artifacts/` — локальные крупные файлы (образы, ROM, распакованные `miui/`, `work/`, исходники); в git не входят.
+- В корне `sources/linux-v7.1_rc3` больше нет: исходник ядра теперь в `artifacts/sources/linux-v7.1_rc3`.
+
+## Статус на 2026-12-19 (прогресс)
+- **Звук работает!** Пользователь подтвердил: в GNOME музыка играет (PipeWire), тестовые тоны слышны полной длительности.
+- Найдены и исправлены причины молчания/обрывов:
+  1. Драйвер `sound/soc/codecs/aw88261.c` не матчил compatible `awinic,aw88263s` (был только `awinic,aw88261`). Добавлены `awinic,aw88263s` в of_match_table и i2c_device_id.
+  2. Применён upstream-патч Val Packett v2 1/7 `ASoC: codecs: aw88261: support changing sample rate and bit width` — set_fmt/hw_params и настройка PLL под 16/24/32 бита и частоту.
+  3. Применён upstream-патч v2 7/7 `make volume control usable` — TLV-громкость `Speaker/Speaker2 PCM Playback Volume` 0..360 (−90..0 дБ), управление по регистру SYSCTRL2.
+  4. **Главная причина обрывов звука ~0.1 с**: upstream-патч v2 6/7 `fix incorrect masks for boost regs` — в `aw88261_reg_force_set()` маски boost-регистров передавались в `regmap_update_bits()` без `~`, затирая биты BSTCTRL*. После фикса тон звучит полную длительность.
+  5. Применён патч от surya (woodyst/surya-pmos 0005): `ASoC: qcom: sm8250: call set_fmt() on every codec DAI in a BE link` — чтобы второй усилитель (`Speaker2`) тоже получал формат.
+  6. `q6asm.c`/`q6asm-dai.c`: применены upstream-фиксы `54e89fab723d` (сброс queue_ptr/dsp_buf/hw_ptr при prepare; дополнительно сброс и в early-return `q6asm_map_memory_regions`) и `222d04cf55bc` (wrap hw_ptr на полный круг). Собраны чистые модули без отладочных printk.
+  7. В DAI-link `speaker_playback_dai` подключены оба усилителя: `speaker_amp` (0x34, канал 0, `Speaker`) и `bot_speaker_amp` (0x35, канал 1, `Speaker2`), `firmware-name = "qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin"`; ACF-файл также продублирован как `/usr/lib/firmware/aw88261_acf.bin`.
+- **Аудиосервер переключён с PulseAudio на PipeWire**:
+  - установлен `postmarketos-base-ui-audio-backend-pipewire` (`pipewire`, `pipewire-pulse`, `pipewire-pulse-systemd`, `wireplumber`), удалён `postmarketos-base-ui-audio-backend-pulseaudio` и `pulseaudio-wireplumber` (файл `51-pulseaudio.conf` убран);
+  - WirePlumber использует `51-qcom.conf` (S16LE/48k/period-size 4096/period-num 6);
+  - UCM: `/usr/share/alsa/ucm2/Xiaomi/sweet/HiFi.conf` + `conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf` (verb HiFi, Speaker, `PRI_MI2S_RX Audio Mixer MultiMedia1 1`, cset громкости Speaker/Speaker2 = 340 (−5 дБ)). WirePlumber видит sink `alsa_output.platform-sound.HiFi__Speaker__sink`.
+- Сборка идёт нативно на телефоне в `/home/user/kbuild` (Alpine clang 22.1.3, LLVM=1; `KBUILD_MODPOST_WARN=1 make ... <module>.ko`, `make ... dtbs`). Установлены вручную:
+  - `/usr/lib/modules/7.1.0-rc3-sm7150/kernel/sound/soc/codecs/snd-soc-aw88261.ko.zst`
+  - `/usr/lib/modules/7.1.0-rc3-sm7150/kernel/sound/soc/qcom/qdsp6/q6asm.ko.zst`, `q6asm-dai.ko.zst`
+  - `/usr/lib/modules/7.1.0-rc3-sm7150/kernel/sound/soc/qcom/snd-soc-sm8250.ko.zst`
+  - `/boot/dtbs/qcom/sm7150-xiaomi-sweet.dtb`
+  - бэкапы оригиналов: `/home/user/kbackup/` (в т.ч. `q6asm/`), `/home/user/51-pulseaudio.conf.bak`.
+- Остаточные пользовательские файлы от PulseAudio (`/etc/pulse/default.pa.d/90-sweet-alsa-card.pa`, правила `PULSE_IGNORE` в `/etc/udev/rules.d/90-pulseaudio-sweet.rules`) больше не используются PipeWire; можно удалить при желании.
+- Замечено: при перезагрузке иногда (гонка LPASS) звуковая карта не создаётся (`qcom-sm7150-lpass-lpi-pinctrl: Failed to get clk 'core'` / `MultiMedia1: error getting cpu dai name`) — лечится перезагрузкой. См. surya patch `0032 drop unimplemented LPASS dcodec` как возможное постоянное решение.
+- В логах при старте усилителей бывают ретраи `check pll lock fail` до появления I2S; это шумно, но звук работает. Патчи Val Packett v2 2–5/7 (TDM, лог-спам, fade, sync start) пока не применены; с 5/7 (`remove async start`) осторожно — на legacy q6afe старт может оказаться раньше I2S-клока.
+
+## Стандартная проверка звука
+Использовать **только** 4-тоновую последовательность (тоны по 2 с, тихо: усилители 330 ≈ −7.5 дБ, громкость sink 90%):
+1. ALSA — 440 Гц (низкий), через `aplay -D hw:0,0`;
+2. ALSA — 880 Гц (высокий), через `aplay -D hw:0,0`;
+3. PipeWire-Pulse — 880 Гц (высокий), через `paplay`;
+4. PipeWire-Pulse — 440 Гц (низкий), через `paplay`.
+- **НЕ останавливать `pipewire`/`pipewire-pulse`/`wireplumber` во время тестов** — иначе GNOME Shell теряет gvc и слайдер громкости пропадает до перелогина. Для прямого ALSA подождать idle-suspend WirePlumber (~6 с) и играть на `hw:0,0` без остановки сервисов.
+- Для объективной проверки длительности на ПК есть скрипты в `/tmp/kilo/` (`record_detect.py`/`record_timeline.py` записывают микрофон ПК target 3396 во время SSH-команды и считают компоненту 440/880 Гц). `/tmp` может очиститься — при необходимости пересоздать.
+
+## Известные факты (2026-12-19)
+- Устройство: xiaomi-sweet, SM7150, postmarketOS v26.06, systemd, GNOME Mobile, ядро 7.1.0-rc3-sm7150 (Alpine clang 22.1.3, LTO thin, без CONFIG_MODVERSIONS).
+- Доступ: SSH, USB-сеть; на ПК есть хелперы `/tmp/kilo/ssh_run.py` (pty+пароль) и `/tmp/kilo/upload.py` (загрузка файлов через SSH askpass).
+- DTS `sm7150-mainline/linux`: `arch/arm64/boot/dts/qcom/sm7150-xiaomi-sweet.dts`.
+  - Карта `sound`: `compatible = "qcom,sm8250-sndcard"`, `model = "Redmi Note 10 Pro"`.
+  - DAI-link: `MultiMedia1` (q6asmdai) и `speaker_playback_dai` (`PRIMARY_MI2S_RX` -> `speaker_amp`, `bot_speaker_amp`).
+  - Усилители: два `awinic,aw88263s` на `i2c4`: `0x34` top speaker (`speaker_amp`, reset GPIO 64, irq 93, channel 0), `0x35` bottom speaker (`bot_speaker_amp`, reset GPIO 72, irq 56, channel 1). В стоковом DTS подписаны TOP/BOT Smart PA.
+  - Прошивки: `qcom/sm7150/xiaomi/sweet/adsp.mbn`, `cdsp.mbn`, `modem.mbn`, `venus.mbn`.
+- Аудио-кодек WCD9375 присутствует в стоковом DTS (`wcd937x_codec`), но в mainline DTS sweet узлов WCD937x/SoundWire/MI2S для микрофона/наушников пока нет.
+- В mainline есть `q6asm`/`q6afe`/`q6routing`, драйвер `aw88261` (теперь с aw88263s, PLL, TLV-громкостью и фиксом масок), драйвер `wcd937x` (SoundWire).
+- ADSP/CDSP/modem remoteprocs в состоянии `running`; ядро загружает `qcom_pd_mapper` (7.1), pd-mapper service не нужен.
+- Ранее уже сделано (не связано со звуком): пропатченный ModemManager (dual-SIM баг, бэкап `/home/user/mm-backup/ModemManager.orig`), установлен mihomo с TUN VPN.
+
+## Следующие шаги по динамику
+- Проверить стерео: оба динамика (top 0x34 / bottom 0x35) реально звучат, каналы не перепутаны.
+- Громкость: сейчас PipeWire регулирует программно, аппаратный уровень задаётся UCM `cset` (340). Проверить/сделать удобное управление (кнопки, сохранение, безопасный максимум), при желании прокинуть `PlaybackVolume` в UCM/PipeWire для обоих усилителей.
+- Убрать/уменьшить ретраи PLL: рассмотреть upstream v2 2–5/7 с проверкой порядка старта усилителя и I2S-клона на legacy q6afe.
+- Убрать гонку отсутствия звуковой карты при загрузке (см. surya patch 0032 / LPASS dcodec / clk core).
+- Оформить патчи (aw88261, sm8250, q6asm, DTS, firmware ACF, UCM) в файлы/репозиторий.
+
+## Бэклог: остальные базовые функции звука
+- [~] Speaker playback (основной динамик) — работает в ALSA и GNOME/PipeWire; проверить оба динамика/стерео и громкость.
+- [ ] Второй динамик/стерео (подключён `Speaker2`; проверить, что оба реально звучат).
+- [ ] Наушники 3.5 мм: воспроизведение (WCD9375 + SoundWire), jack detection, авто-переключение Speaker/Headphones.
+- [ ] Earpiece/receiver: воспроизведение в разговорном динамике (профиль Receiver у AW88263S? проверить маршрут).
+- [ ] Микрофоны устройства (нижний/верхний) через WCD9375/DMIC — захват звука, запись.
+- [ ] Микрофон гарнитуры (headset mic) и гарнитурный jack.
+- [ ] Голосовой вызов: uplink/downlink аудио через modem+ADSP (в mainline не работает).
+- [ ] Управление громкостью/мьютом (микшер, аппаратные кнопки, сохранение состояния).
+- [ ] PipeWire/WirePlumber профили, default sink/source, UCM-интеграция.
+- [ ] Suspend/resume без появления/пропадания звука и без крашей ADSP.
+- [ ] Регрессия Bluetooth-аудио (A2DP/HFP через BlueZ/PipeWire).
+- [ ] Опционально: FM-радио (аппаратно есть), внешние USB-аудиоустройства.
+- [ ] Оформление патчей: DTS/драйвер/ACF-firmware/UCM в sm7150-mainline и upstream (по возможности).
+
+## Необходимые инструменты и файлы
+
+### На ПК
+- `pmbootstrap` 3.13.0, `envkernel.sh`, git.
+- Исходники `sm7150-mainline/linux` (тег `v7.1_rc3`), `alsa-ucm-conf` (ветки master и wcd), `firmware-xiaomi-sweet` — лежат в `artifacts/sources/` и `artifacts/downloads/`.
+- Кросс-компилятор aarch64 на ПК отсутствует; сборка идёт нативно на телефоне (clang 22.1.3, lld, make, bison, flex, bc, perl, openssl-dev, elfutils-dev, zstd, kmod, pahole, xz, cpio, dtc; установлены виртуальным пакетом `.kbuild`).
+- `fastboot`/`adb`, `simg2img`, `lpunpack`, `7z`, `dtc` на ПК для распаковки стокового ROM.
+- Микрофон ПК (PipeWire target `3396` на этом ПК) и `pw-record`/`pw-cat` для объективной записи звука с телефона.
+
+### На телефоне
+- PipeWire-бэкенд (`pipewire`, `pipewire-pulse`, `wireplumber`), `alsa-utils` (`aplay`, `arecord`, `amixer`, `alsamixer`, `speaker-test`, `alsaucm`, `alsactl`), `alsa-ucm-conf-qcom-sm7150`.
+- `dmesg`, `journalctl`, `debugfs`/`/sys/kernel/debug/regmap`, `/sys/class/remoteproc/*/state`.
+- Сборка: `/home/user/kbuild` (исходник + `.config` из `/boot/config`), бэкапы `/home/user/kbackup`.
+
+### Файлы/исходники
+- Стоковый MIUI fastboot ROM (MD5 проверен) — `artifacts/stock/`, распакован в `artifacts/stock/miui/` и `artifacts/work/`.
+- Стоковые `/vendor`-конфиги и модули: `artifacts/work/vendor-audio/`.
+- Стоковый DTBO/DTS: `artifacts/work/stock-dts/dtbo_19_00000000.dts`, `artifacts/work/stock-boot/`.
+- Mainline UCM: `artifacts/sources/ucm-wcd/`, `artifacts/sources/ucm-master/`.
+- Firmware sweet: `artifacts/sources/firmware-sweet/`.
+- Репозиторий surya-pmos (рабочие патчи и опыт по SM7150/аудио): https://github.com/woodyst/surya-pmos (клонирован в `/tmp/kilo/surya-pmos`).
+- Стоковое ядро sweet (для сверки): `artifacts/downloads/stock-kernel-sweet/`, https://github.com/MiCode/Xiaomi_Kernel_OpenSource ветка `sweet-r-oss`.
+
+## Полезные команды/заметки по отладке
+- Регистры усилителя: `sudo mount -t debugfs none /sys/kernel/debug; sudo cat /sys/kernel/debug/regmap/4-0034/registers` (при работе: SYSCTRL 0x04 = 0x3440, SYSST 0x02 = 0x0111, SYSCTRL2 0x05 = 0x044c при громкости 330; HTMUTE/ULS_HMUTE/PWDN/AMPPD = 0).
+- Громкость: `amixer -c 0 cset name='Speaker PCM Playback Volume' 330` и `Speaker2 ... 330` (0 = −90 дБ mute, 360 = 0 дБ; тесты на 200–330).
+- Проверка запуска усилителей: `sudo journalctl -k -o short-unix | grep -iE 'aw88261|q6afe_i2s|q6asm'`.
+- PipeWire: `wpctl status`, `pactl list sinks short`, `pw-top`; сервисы `pipewire`, `pipewire-pulse`, `wireplumber` (user).
+
+## Риски/заметки
+- Изменения ядра/DT могут ломать загрузку: всегда делать бэкап boot/EFI и иметь доступ к fastboot/SSH для отката (бэкапы в `/home/user/kbackup`).
+- На телефоне `/boot` — vfat ESP с systemd-boot; DTB устанавливается в `/boot/dtbs/qcom/sm7150-xiaomi-sweet.dtb`, модули — в `/usr/lib/modules/...`.
+- Модули собраны с тем же vermagic `7.1.0-rc3-sm7150 SMP preempt mod_unload aarch64`; CONFIG_MODVERSIONS отключён.
+- Изменения в `/usr/sbin/ModemManager`, модулях ядра и `/boot/dtbs/...` не отслеживаются apk — при обновлении пакетов затрутся.
+- Строка 1 этого файла должна остаться без изменений.

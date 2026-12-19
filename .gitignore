@@ -1,0 +1,25 @@
+# Local large files, downloaded archives, and extracted working copies
+artifacts/
+
+# Proprietary firmware blob (not redistributed)
+firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin
+firmware/**/*.bin
+artifacts/firmware/*.bin
+
+# Images and archives
+*.img
+*.img.xz
+*.raw.img
+*.tgz
+*.tar.gz
+*.tar.xz
+*.zip
+
+# Patch/build leftovers
+*.orig
+*.rej
+*.o
+*.ko
+*.zst
+__pycache__/
+*.pyc

@@ -1,0 +1,41 @@
+diff --git a/arch/arm64/boot/dts/qcom/sm7150-xiaomi-sweet.dts b/arch/arm64/boot/dts/qcom/sm7150-xiaomi-sweet.dts
+index 74a1be6a7..4b50c9ed4 100644
+--- a/arch/arm64/boot/dts/qcom/sm7150-xiaomi-sweet.dts
++++ b/arch/arm64/boot/dts/qcom/sm7150-xiaomi-sweet.dts
+@@ -98,7 +98,7 @@ platform {
+ 			};
+ 
+ 			codec {
+-				sound-dai = <&speaker_amp>;
++				sound-dai = <&speaker_amp>, <&bot_speaker_amp>;
+ 			};
+ 		};
+ 	};
+@@ -156,13 +156,14 @@ speaker_amp: audio-codec@34 {
+ 
+ 		awinic,audio-channel = <0>;
+ 		awinic,sync-flag;
++		firmware-name = "qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin";
+ 
+ 		sound-name-prefix = "Speaker";
+ 		#sound-dai-cells = <0>;
+         };
+ 
+-	/* Microphone */
+-	mic_amp: audio-codec@35 {
++	/* Bottom speaker */
++	bot_speaker_amp: audio-codec@35 {
+ 		compatible = "awinic,aw88263s";
+ 		reg = <0x35>;
+ 
+@@ -174,8 +175,9 @@ mic_amp: audio-codec@35 {
+ 
+ 		awinic,audio-channel = <1>;
+ 		awinic,sync-flag;
++		firmware-name = "qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin";
+ 
+-		sound-name-prefix = "Microphone";
++		sound-name-prefix = "Speaker2";
+ 		#sound-dai-cells = <0>;
+         };
+ };
