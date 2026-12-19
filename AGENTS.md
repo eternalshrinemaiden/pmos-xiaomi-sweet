@@ -37,6 +37,7 @@
   - `/boot/dtbs/qcom/sm7150-xiaomi-sweet.dtb`
   - бэкапы оригиналов: `/home/user/kbackup/` (в т.ч. `q6asm/`), `/home/user/51-pulseaudio.conf.bak`.
 - Остаточные пользовательские файлы от PulseAudio (`/etc/pulse/default.pa.d/90-sweet-alsa-card.pa`, правила `PULSE_IGNORE` в `/etc/udev/rules.d/90-pulseaudio-sweet.rules`) больше не используются PipeWire; можно удалить при желании.
+- SD-карта (2026-12-19): в mainline `sm7150-xiaomi-common.dtsi` у `&sdhc_2` был неверный `cd-gpios = <&tlmm 69 GPIO_ACTIVE_LOW>`; по стоковому DTS полярность ACTIVE_HIGH. Исправлено патчем `patches/linux/0005-...`, DTB пересобран и установлен; карта определяется как `mmcblk2p1` (exFAT, LABEL=android), автомонтируется udisks в `/run/media/user/android`. Бэкап DTB: `/home/user/kbackup/sm7150-xiaomi-sweet.dtb.pre-cd-fix`.
 - Замечено: при перезагрузке иногда (гонка LPASS) звуковая карта не создаётся (`qcom-sm7150-lpass-lpi-pinctrl: Failed to get clk 'core'` / `MultiMedia1: error getting cpu dai name`) — лечится перезагрузкой. См. surya patch `0032 drop unimplemented LPASS dcodec` как возможное постоянное решение.
 - В логах при старте усилителей бывают ретраи `check pll lock fail` до появления I2S; это шумно, но звук работает. Патчи Val Packett v2 2–5/7 (TDM, лог-спам, fade, sync start) пока не применены; с 5/7 (`remove async start`) осторожно — на legacy q6afe старт может оказаться раньше I2S-клока.
 

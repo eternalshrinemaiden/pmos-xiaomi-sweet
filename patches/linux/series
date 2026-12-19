@@ -3,3 +3,4 @@
 0002-asoc-q6asm-reset-and-wrap.patch
 0003-asoc-sm8250-set-fmt-all-codecs.patch
 0004-arm64-dts-qcom-sm7150-xiaomi-sweet-audio.patch
+0005-arm64-dts-qcom-sm7150-xiaomi-fix-sd-cd-gpio-polarity.patch
