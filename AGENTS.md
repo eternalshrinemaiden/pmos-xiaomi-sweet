@@ -38,6 +38,7 @@
   - бэкапы оригиналов: `/home/user/kbackup/` (в т.ч. `q6asm/`), `/home/user/51-pulseaudio.conf.bak`.
 - Остаточные пользовательские файлы от PulseAudio (`/etc/pulse/default.pa.d/90-sweet-alsa-card.pa`, правила `PULSE_IGNORE` в `/etc/udev/rules.d/90-pulseaudio-sweet.rules`) больше не используются PipeWire; можно удалить при желании.
 - SD-карта (2026-12-19): в mainline `sm7150-xiaomi-common.dtsi` у `&sdhc_2` был неверный `cd-gpios = <&tlmm 69 GPIO_ACTIVE_LOW>`; по стоковому DTS полярность ACTIVE_HIGH. Исправлено патчем `patches/linux/0005-...`, DTB пересобран и установлен; карта определяется как `mmcblk2p1` (exFAT, LABEL=android), автомонтируется udisks в `/run/media/user/android`. Бэкап DTB: `/home/user/kbackup/sm7150-xiaomi-sweet.dtb.pre-cd-fix`.
+- Phosh/greetd (2026-12-19): greeter под пользователем `greetd` (uid 114) запускал `udiskie.service` и монтировал вставленную SD-карту в `/run/media/greetd/android` (недоступно пользователю `user`). В phosh карта была «не видна». Замаскирован udiskie для greetd: `/var/lib/greetd/.config/systemd/user/udiskie.service -> /dev/null` и `/var/lib/greetd/.config/autostart/udiskie.desktop` (`Hidden=true`); размонтировано через udisks и смонтировано пользователем в `/run/media/user/android`. У `user` при этом работают два udiskie (user unit + XDG autostart) — безвредно, но стоит иметь в виду.
 - Замечено: при перезагрузке иногда (гонка LPASS) звуковая карта не создаётся (`qcom-sm7150-lpass-lpi-pinctrl: Failed to get clk 'core'` / `MultiMedia1: error getting cpu dai name`) — лечится перезагрузкой. См. surya patch `0032 drop unimplemented LPASS dcodec` как возможное постоянное решение.
 - В логах при старте усилителей бывают ретраи `check pll lock fail` до появления I2S; это шумно, но звук работает. Патчи Val Packett v2 2–5/7 (TDM, лог-спам, fade, sync start) пока не применены; с 5/7 (`remove async start`) осторожно — на legacy q6afe старт может оказаться раньше I2S-клока.
 
@@ -120,3 +121,36 @@
 - Модули собраны с тем же vermagic `7.1.0-rc3-sm7150 SMP preempt mod_unload aarch64`; CONFIG_MODVERSIONS отключён.
 - Изменения в `/usr/sbin/ModemManager`, модулях ядра и `/boot/dtbs/...` не отслеживаются apk — при обновлении пакетов затрутся.
 - Строка 1 этого файла должна остаться без изменений.
+
+## 2026-12-19: переход на phosh и восстановление сети
+- При удалении `postmarketos-ui-gnome-mobile ...` (`apk del`) был автоматически удалён `networkmanager` и `networkmanager-wifi`; Wi-Fi пропал, mihomo TUN остался без upstream (`Auto detect interface ... get empty name`), из-за чего `apk add postmarketos-ui-phosh` падал с `Connection reset by peer`.
+- Восстановлено: установлены `networkmanager`, `networkmanager-wifi`, `networkmanager-cli`; Wi-Fi `Xiaomi_52E3` подключён через NM; в профиле отключён powersave (`nmcli connection modify Xiaomi_52E3 wifi.powersave 2`), с ним apk-загрузки зависали.
+- Установлен `postmarketos-ui-phosh` (256 пакетов, мир: 1265 пакетов); display-manager теперь `/usr/lib/systemd/system/greetd.service`, для входа в phosh нужен перезапуск. При установке apk поставил `postmarketos-base-ui-networkmanager` (и `networkmanager-dnsmasq`), nftables, chrony, dbus и т.п.; `mihomo` запущен заново и работает через wlan0, `/etc/resolv.conf` возвращён на `127.0.0.1` (бэкап `/tmp/resolv.conf.mihomo.bak`).
+- Настройки звука (UCM, модули, DTB) после установки на месте; mkinitfs/boot-deploy перегенерировал initramfs (добавлен plymouth), DTB не тронут.
+- Мир (`/etc/apk/world`) сейчас содержит `postmarketos-base-ui-wifi-wpa_supplicant` и `postmarketos-ui-phosh`, но не `networkmanager` явно — если снова делать `apk del`/аудит, проследить, чтобы NM не удалился.
+
+## 2026-12-20: план работ и Фаза 1 (стерео/каналы/UCM) выполнена
+- Развёрнутый план сохранён в `docs/plan.md` (фазы 1–5, критерии, риски).
+- **Разводка стерео подтверждена** (на слух пользователем + записью микрофона ПК):
+  LEFT → верхний динамик (`Speaker`, AW88263S 0x34, `audio-channel = <0>`),
+  RIGHT → нижний динамик (`Speaker2`, 0x35, `audio-channel = <1>`). Оба усилителя
+  работают; менять DTS/`audio-channel` не нужно.
+- **Громкость усилителей**: `Speaker`/`Speaker2 PCM Playback Volume` 0 действительно
+  глушит соответствующий усилитель, 340 — стабильный рабочий уровень. При 250 в
+  тестах звук был нестабильным/слишком тихим (обрывы в записи); UCM оставляет 340,
+  громкость регулируется софтом PipeWire (`pactl set-sink-volume`, 50% = −18 дБ).
+- **UCM обновлён**: в `ucm/Xiaomi/sweet/HiFi.conf` добавлены `PlaybackChannels 2` и
+  комментарий с разводкой; установлен на телефон, бэкап
+  `/home/user/kbackup/HiFi.conf.pre-20261220`. Takes effect после reload WirePlumber
+  или перезагрузки (сейчас sink уже 2ch).
+- **Штатный 4-тоновый тест** `scripts/test-four-tone.sh` сделан тише (амплитуда 0.08,
+  усилители 340, sink 70%) и прогнан: ALSA 440 → ALSA 880 → PipeWire 880 → PipeWire 440,
+  все тона ~2 с полностью, без обрывов.
+- Для тестов использовалась также мелодия `artifacts/bad_apple.mid` (56 нот, ~8 с):
+  рендер в WAV скриптом `/tmp/kilo/midi_to_wav.py` (может очиститься), файлы на
+  телефоне `/tmp/melody_*.wav`. Полезно для проверки непрерывности и стерео.
+- Стоковый факт для Фазы 3: в стоковом DTS есть `wsa_macro` + `wsa881x` (SoundWire),
+  а путь `handset` в `mixer_paths_wcd9375.xml` использует `WSA_CDC_DMA_RX_0`/`SpkrLeft`/
+  `EAR SPKR PA Gain` — earpiece, вероятно, отдельный WSA881x, а не AW88263S.
+- Следующее: Фаза 2 (`docs/plan.md`) — статистика загрузок/гонка LPASS, suspend/resume,
+  шум PLL; затем Фаза 3 (WCD9375).

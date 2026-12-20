@@ -21,7 +21,7 @@ with wave.open(path, 'wb') as w:
     w.setsampwidth(2)
     w.setframerate(sr)
     for i in range(n):
-        v = int(0.15 * 32767 * math.sin(2 * math.pi * freq * i / sr))
+        v = int(0.08 * 32767 * math.sin(2 * math.pi * freq * i / sr))
         w.writeframes(struct.pack('<hh', v, v))
 PY
 }
@@ -29,11 +29,11 @@ PY
 make_tone "$TMPDIR/tone_440.wav" 440
 make_tone "$TMPDIR/tone_880.wav" 880
 
-amixer -c 0 cset name='Speaker PCM Playback Volume' 330 >/dev/null 2>&1 || true
-amixer -c 0 cset name='Speaker2 PCM Playback Volume' 330 >/dev/null 2>&1 || true
+amixer -c 0 cset name='Speaker PCM Playback Volume' 340 >/dev/null 2>&1 || true
+amixer -c 0 cset name='Speaker2 PCM Playback Volume' 340 >/dev/null 2>&1 || true
 amixer -c 0 cset name='PRI_MI2S_RX Audio Mixer MultiMedia1' 1 >/dev/null 2>&1 || true
 pactl set-sink-mute @DEFAULT_SINK@ 0 >/dev/null 2>&1 || true
-pactl set-sink-volume @DEFAULT_SINK@ 90% >/dev/null 2>&1 || true
+pactl set-sink-volume @DEFAULT_SINK@ 70% >/dev/null 2>&1 || true
 
 # Let WirePlumber suspend the idle sink so the direct ALSA device is free.
 sleep 6
