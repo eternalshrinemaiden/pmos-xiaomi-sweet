@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install UCM configuration and AW88263S ACF firmware on the phone (run on the phone with sudo).
+# Install UCM configuration, AW88263S ACF firmware and suspend fixes on the phone (run with sudo).
 # The ACF binary is generated from the open register table in firmware/acf/; a
 # stock vendor blob is not needed. Set ARTIFACTS_FW=/path/to/file.bin to install
 # an externally supplied ACF file instead.
@@ -49,4 +49,17 @@ install -m 644 "$FW" /usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032
 # Compatibility filename used if the DTS does not specify firmware-name.
 install -m 644 "$FW" /usr/lib/firmware/aw88261_acf.bin
 
-echo "Installed UCM config and AW88263S ACF firmware."
+# Suspend/resume fixes for sweet (BT UART wake abort + ADSP sensorspd rearm).
+install -d /etc/udev/rules.d /usr/lib/systemd/system-sleep
+install -m 644 "$REPO_DIR/suspend/91-bt-uart-no-wakeup.rules" \
+    /etc/udev/rules.d/91-bt-uart-no-wakeup.rules
+install -m 755 "$REPO_DIR/suspend/50-adsp-sensorspd.sh" \
+    /usr/lib/systemd/system-sleep/50-adsp-sensorspd.sh
+if [ -w /sys/bus/platform/devices/88c000.serial/power/wakeup ]; then
+    echo disabled > /sys/bus/platform/devices/88c000.serial/power/wakeup || true
+fi
+if command -v udevadm >/dev/null 2>&1; then
+    udevadm control --reload || true
+fi
+
+echo "Installed UCM config, AW88263S ACF firmware and suspend fixes."

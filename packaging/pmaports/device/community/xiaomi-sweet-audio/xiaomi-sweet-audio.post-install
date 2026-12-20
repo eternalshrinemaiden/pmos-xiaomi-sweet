@@ -1,7 +1,9 @@
 #!/bin/sh
 
-cat <<'EOF'
+cat <<'MSG'
 * Xiaomi sweet audio: AW88263S ACF firmware installed (built from the open
 * register table; no vendor blob required).
-* Reboot after installing the patched kernel to load the new modules and firmware.
-EOF
+* Suspend fixes installed: Bluetooth UART wake is disabled (88c000.serial) and
+* hexagonrpcd-adsp-sensorspd is restarted after systemd suspend.
+* Reboot after installing the patched kernel to load the new modules/firmware.
+MSG

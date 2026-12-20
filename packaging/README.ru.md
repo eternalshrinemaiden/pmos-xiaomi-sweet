@@ -5,18 +5,30 @@
 В этом каталоге лежат материалы для распространения поддержки звука xiaomi-sweet
 другим пользователям postmarketOS без ручного патчирования ядра.
 
-Есть три слоя:
+Есть пять слоёв:
 
-1. **Ядро** — `patches/linux/0001..0004` добавляют поддержку AW88263S в `aw88261`,
-   исправления сброса/wrap очереди Q6ASM, `set_fmt()` для всех codec DAI в BE-линке
-   и аудио-узлы в DTS для sweet.
+1. **Ядро** — `patches/linux/0001..0018` добавляют поддержку AW88263S в `aw88261`
+   (включая оставшиеся upstream-патчи v2: TDM, лог-спам, удаление fade, синхронный
+   старт), исправления сброса/wrap Q6ASM и отладочных printk Q6AFE, `set_fmt()`
+   для всех codec DAI в BE-линке, аудио-узлы DTS sweet, дедупликацию лога handover,
+   фикс suspend для boot-enabled watchdog в `qcom_wdt` и bring-up WCD9375/SoundWire
+   для микрофона (LPASS-макросы, SWR-контроллеры, reset pinctrl, питания 1.8 В,
+   capture DAI-link). Фикс pinctrl LPI `swr_tx_data` встроен в ядро.
 2. **Userspace UCM** — `ucm/` содержит конфигурацию ALSA UCM2 для звуковой карты
    `Redmi Note 10 Pro` (стерео-динамики, левый канал → верхний динамик, правый →
-   нижний).
+   нижний, плюс устройство захвата WCD9375 `Mic` на `MultiMedia2`).
 3. **Конфигурация ACF** — проприетарный бинарь `aw882xx_pid_2032_acf.bin` заменён
    декодированной таблицей регистров в `firmware/acf/` и генератором
    (`scripts/mk-acf.py`), который собирает бинарь байт-в-байт. Пакет собирает и
    устанавливает его автоматически; стоковый бинарь не нужен.
+4. **Исправления suspend** — `suspend/` содержит udev-правило, отключающее
+   пробуждение по UART Bluetooth, и system-sleep hook, перезапускающий
+   `hexagonrpcd-adsp-sensorspd` после сна.
+5. **Стабильный ADSP с SoundWire** — `packaging/hexagonrpcd/` +
+   `scripts/setup-hexagonrpcd.sh` собирают патченный `hexagonrpcd` с записываемым
+   sensor registry, монтируют `persist` в `/mnt/vendor/persist` и ставят drop-in
+   для rootpd/sensorspd. Без этого краш ADSP `sensor_process` через ~53 с оставляет
+   карту WCD9375/SoundWire неспособной пересоздаться до перезагрузки.
 
 ## Overlay для pmaports
 
@@ -24,16 +36,20 @@
 (postmarketOS или форк Nura, проверено на pmaports `main` по состоянию на
 2026-12-20):
 
-- `device/community/linux-postmarketos-qcom-sm7150/` — APKBUILD ядерного пакета с
-  четырьмя аудио-патчами в `source`/`sha512sums`, сами патчи и
-  `config-postmarketos-qcom-sm7150.aarch64`. `pkgrel` поднят до `2`.
+- `device/community/linux-postmarketos-qcom-sm7150/` — APKBUILD ядерного пакета со
+  всеми восемнадцатью патчами в `source`/`sha512sums`, сами патчи и
+  `config-postmarketos-qcom-sm7150.aarch64`. `pkgrel` поднят до `4`.
 - `device/community/xiaomi-sweet-audio/` — дополнительный пакет
   `xiaomi-sweet-audio`, который устанавливает:
   - `/usr/share/alsa/ucm2/Xiaomi/sweet/HiFi.conf`
   - `/usr/share/alsa/ucm2/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf`
   - `/usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin` и
     `/usr/lib/firmware/aw88261_acf.bin` — прошивку AW88263S ACF, собираемую во
-    время сборки пакета из `aw882xx_pid_2032_acf.txt` (`makedepends="python3"`).
+    время сборки пакета из `aw882xx_pid_2032_acf.txt` (`makedepends="python3"`);
+  - `/etc/udev/rules.d/91-bt-uart-no-wakeup.rules` — отключает wake-линию
+    `88c000.serial`, которая абортит suspend;
+  - `/usr/lib/systemd/system-sleep/50-adsp-sensorspd.sh` — перезапускает
+    `hexagonrpcd-adsp-sensorspd` после сна.
 
 Применение к checkout pmaports:
 
@@ -79,7 +95,8 @@ request. Не добавляйте стоковый бинарь вендора 
 ## Проверки
 
 `make check-packaging` проверяет, что файлы в `packaging/` совпадают с
-каноническими `patches/linux/`, `ucm/`, `firmware/acf/` и `scripts/mk-acf.py`.
+каноническими `patches/linux/`, `ucm/`, `suspend/`, `firmware/acf/` и
+`scripts/mk-acf.py`.
 Запускайте его после изменения этих файлов и при необходимости обновляйте
 `sha512sums` в APKBUILD доп. пакета. `make check-acf` пересобирает бинарь ACF из
 текстовой таблицы и сверяет его с локальным стоковым бинарём, если он есть.

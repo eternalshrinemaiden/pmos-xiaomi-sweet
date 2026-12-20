@@ -4,26 +4,31 @@ KDIR ?= /home/user/kbuild
 # Expected SHA-512 of the generated 1304-byte ACF (identical to the stock blob).
 ACF_SHA512 := 8d18fbc6a6378b5e98bb4538d791cc9d19e00ef6acf1a7361f0331664e2850cbd3056fa8447ad8d300b8f540fac2c46588cdb7bfbe14e30dbc670fc603bb299e
 
-.PHONY: help check-patches apply-patches build-modules install-modules install-configs acf check-acf check-packaging test
+.PHONY: help check-patches apply-patches build-modules install-modules install-configs acf check-acf check-packaging test test-mic
 
 help:
 	@echo "Targets:"
 	@echo "  check-patches   - verify patches apply to clean KERNEL_SRC (v7.1-rc3)"
 	@echo "  apply-patches   - apply patches/linux/* to KERNEL_SRC"
-	@echo "  build-modules   - build audio modules and DTB on the phone in KDIR"
-	@echo "  install-modules - install built modules and DTB on the phone (sudo)"
+	@echo "  build-modules   - build audio modules, kernel image and DTB on the phone in KDIR"
+	@echo "  install-modules - install built modules, kernel and DTB on the phone (sudo)"
 	@echo "  install-configs - install UCM config and generated ACF firmware (sudo)"
 	@echo "  acf             - build AW88263S ACF binary from firmware/acf/ text source"
 	@echo "  check-acf       - verify the ACF text source (and compare with vendor blob if present)"
 	@echo "  check-packaging - verify packaging/ copies match patches/linux, ucm/ and firmware/acf/"
-	@echo "  test            - run the standard 4-tone check on the phone"
+	@echo "  test            - run the standard 4-tone speaker check on the phone"
+	@echo "  test-mic        - run the microphone loopback check (PipeWire) on the phone"
 
 check-patches:
 	@test -d "$(KERNEL_SRC)/sound/soc/codecs" || { echo "KERNEL_SRC not found: $(KERNEL_SRC)" >&2; exit 1; }
-	@for p in $(REPO_DIR)/patches/linux/*.patch; do \
-		echo "Checking $$(basename $$p)"; \
-		git -C "$(KERNEL_SRC)" apply --check "$$p" || exit 1; \
-	done
+	@set -e; tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; \
+	cd "$(KERNEL_SRC)"; \
+	GIT_INDEX_FILE="$$tmp" git read-tree HEAD; \
+	while IFS= read -r f; do \
+		case "$$f" in ''|'#'*) continue;; esac; \
+		echo "Checking $$f"; \
+		GIT_INDEX_FILE="$$tmp" git apply --cached "$(REPO_DIR)/patches/linux/$$f" || exit 1; \
+	done < "$(REPO_DIR)/patches/linux/series"
 	@echo "All patches apply cleanly."
 
 apply-patches:
@@ -71,11 +76,9 @@ check-acf:
 
 check-packaging:
 	@set -e; \
-	for f in 0001-asoc-aw88261-aw88263s-and-fixes.patch \
-		 0002-asoc-q6asm-reset-and-wrap.patch \
-		 0003-asoc-sm8250-set-fmt-all-codecs.patch \
-		 0004-arm64-dts-qcom-sm7150-xiaomi-sweet-audio.patch; do \
-		cmp -s "$(REPO_DIR)/patches/linux/$$f" \
+	for p in "$(REPO_DIR)"/patches/linux/*.patch; do \
+		f=$$(basename "$$p"); \
+		cmp -s "$$p" \
 			"$(REPO_DIR)/packaging/pmaports/device/community/linux-postmarketos-qcom-sm7150/$$f" || { \
 			echo "Out of sync: patches/linux/$$f" >&2; exit 1; }; \
 	done; \
@@ -97,7 +100,16 @@ check-packaging:
 	cmp -s "$(REPO_DIR)/scripts/mk-acf.py" \
 		"$(REPO_DIR)/packaging/pmaports/device/community/xiaomi-sweet-audio/mk-acf.py" || { \
 		echo "Out of sync: packaging mk-acf.py" >&2; exit 1; }; \
+	cmp -s "$(REPO_DIR)/suspend/91-bt-uart-no-wakeup.rules" \
+		"$(REPO_DIR)/packaging/pmaports/device/community/xiaomi-sweet-audio/91-bt-uart-no-wakeup.rules" || { \
+		echo "Out of sync: packaging BT UART wake udev rule" >&2; exit 1; }; \
+	cmp -s "$(REPO_DIR)/suspend/50-adsp-sensorspd.sh" \
+		"$(REPO_DIR)/packaging/pmaports/device/community/xiaomi-sweet-audio/50-adsp-sensorspd.sh" || { \
+		echo "Out of sync: packaging ADSP sensorspd sleep hook" >&2; exit 1; }; \
 	echo "Packaging copies are in sync."
 
 test:
 	"$(REPO_DIR)/scripts/test-four-tone.sh"
+
+test-mic:
+	"$(REPO_DIR)/scripts/test-microphone.sh"

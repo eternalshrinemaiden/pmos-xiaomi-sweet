@@ -1,0 +1,21 @@
+diff --git a/sound/soc/codecs/wcd937x.c b/sound/soc/codecs/wcd937x.c
+--- a/sound/soc/codecs/wcd937x.c
++++ b/sound/soc/codecs/wcd937x.c
+@@ -239,9 +239,15 @@
+ 
+ static void wcd937x_reset(struct wcd937x_priv *wcd937x)
+ {
+-	gpiod_set_value(wcd937x->reset_gpio, 1);
++	/*
++	 * The reset GPIO may live on a sleeping GPIO controller (e.g. the
++	 * LPASS LPI pinctrl on sm7150, which sets gpio_chip.can_sleep), and
++	 * this only ever runs from the sleepable probe path, so use the
++	 * cansleep accessor to avoid a WARN in gpiolib.
++	 */
++	gpiod_set_value_cansleep(wcd937x->reset_gpio, 1);
+ 	usleep_range(20, 30);
+-	gpiod_set_value(wcd937x->reset_gpio, 0);
++	gpiod_set_value_cansleep(wcd937x->reset_gpio, 0);
+ 	usleep_range(20, 30);
+ }
+ 

@@ -233,3 +233,128 @@
 - Перезагрузку для проверки cold-boot не делали (файл байт-в-байт совпадает со
   стоковым, на диске установлен). Тестовый снимок репозитория на телефоне:
   `/home/user/pmos-xiaomi-sweet`.
+
+## 2026-12-20: Фаза 2 выполнена (загрузка, suspend/resume, лог-спам, патчи 0006–0012)
+
+- **Статистика загрузок: 10/10** успешных (карта `Redmi Note 10 Pro` создаётся).
+  `deferred probe pending: qcom-sm7150-lpass-lpi-pinctrl: Failed to get clk 'core'`
+  и `snd-sm8250: MultiMedia1: error getting cpu dai name` — это не ошибки, а
+  причина `-EPROBE_DEFER` (ожидание `q6afecc` / `q6asmdai`). Редкие старые
+  сбои (2 из ~25 загрузок в журнале) — ADSP не опубликовал audio PD/`apr_audio_svc`
+  (нет q6afe/q6asm/q6afecc), помогает перезагрузка или восстановление ADSP после
+  PDM-краша (`boot -10`: в 23:49:06 PDM sensor_process упал, ADSP перезапустился,
+  появились APR-сервисы).
+- **aw88261**: применены остальные upstream v2 Val Packett: 3/7 log spam,
+  2/7 TDM, 4/7 remove fade, 5/7 sync start. Синхронный старт на legacy q6afe
+  работает: в обычном воспроизведении `start failure` нет; при стартовой
+  неотмаршрутизированной попытке на загрузке остаётся одна агрегированная строка
+  `start failure (-1)` на усилитель (раньше было ~200 строк `check pll lock fail`).
+- **q6afe/q6v5**: убраны отладочные `printk` из `q6afe.c` (`DBG`, clk/SD-line);
+  повторный `Handover signaled, but it already happened` теперь `dev_err_once`
+  (surya 0116) — иначе на sm7150 прерывание handover повторяется ~4 раза/с.
+- **Suspend/resume: 5/5 реальных циклов s2idle** (9–17 с; проверено по разнице
+  CLOCK_BOOTTIME − CLOCK_MONOTONIC), после каждого — 4-тоновый тест проходит,
+  карта на месте, крашей ADSP нет. Для этого найдены/исправлены 3 причины:
+  1. `88c000.serial` (BT UART RX, irq 158) будит телефон сразу при арме wake-IRQ:
+     udev-правило `/etc/udev/rules.d/91-bt-uart-no-wakeup.rules` (`power/wakeup=disabled`,
+     в репозитории `suspend/91-bt-uart-no-wakeup.rules`). Bluetooth больше не
+     будит из сна; входящие звонки будят через модем.
+  2. `qcom_wdt`: boot-enabled watchdog (`WDOG_HW_RUNNING` без `WDOG_ACTIVE`)
+     не останавливался на suspend (`qcom_wdt_suspend` проверял только
+     `watchdog_active()`), его hrtimer замирал и через ~30 с `watchdog0: pretimeout
+     event` → panic/ребут. Патч: останавливать/запускать при
+     `watchdog_active() || watchdog_hw_running()`. Проверено: длинный сон больше не
+     ребутит.
+  3. `hexagonrpcd-adsp-sensorspd.service` (Conflicts=suspend.target) останавливается
+     перед сном и не запускается после; хук `/usr/lib/systemd/system-sleep/50-adsp-sensorspd.sh`
+     (репозиторий `suspend/50-adsp-sensorspd.sh`) через
+     `systemd-run --on-active=5 --collect systemctl start ...`. Важно: systemd 261
+     в этой сборке читает хуки ТОЛЬКО из `/usr/lib/systemd/system-sleep/`, файл в
+     `/etc/systemd/system-sleep/` игнорируется. `--collect` и `/usr/lib/...` учтены.
+- **Известный внешний дефект**: в части загрузок ADSP один раз (примерно через
+  40 с после старта ADSP) падает: `PDM: service 'sensor_process' crash ... USER-PD
+  DOG detects stalled initialization`. Причина — `hexagonrpcd 0.4.0` не умеет
+  писать sensor registry (`/mnt/vendor/persist/sensors/registry` отсутствует/ro);
+  на surya лечится патчами `packages/hexagonrpcd` (0002/0003/0005/0006 и др.) +
+  монтированием vendor/persist. У нас исправлено в Фазе 3 (см. ниже:
+  патченный `hexagonrpcd` + `persist` + `scripts/setup-hexagonrpcd.sh`); до фикса
+  после краша ADSP восстанавливается сам (~0.2 с), но с активным WCD9375/SoundWire
+  карта не пересоздаётся до ребута.
+- **Тесты и сессии**: phosh может работать как greeter под `greetd` (uid 114),
+  а при логине — под `user` (uid 10000). Запуск `paplay` от `user` при десктопе
+  под greetd поднимает ВТОРОЙ PipeWire (`user@10000`) и конфликтует за карту
+  (`Ресурс занят`, `q6asm_dai_prepare -EINVAL`). `scripts/test-four-tone.sh`
+  обновлён: определяет владельца `phoc` и использует его PipeWire; ждёт
+  `closed` у `/proc/asound/card0/pcm0p/sub0/status` вместо фиксированных 6 с.
+- **Патчи**: в `patches/linux/` добавлены:
+  0006 log spam, 0007 TDM, 0008 remove fade, 0009 sync start,
+  0010 q6afe remove debug printks, 0011 handover once, 0012 qcom_wdt suspend.
+  `series` обновлён. `make check-patches` теперь применяет серию последовательно
+  к временному git-индексу (`GIT_INDEX_FILE`, `git read-tree HEAD`), поэтому
+  работает даже на грязном локальном дереве; все 12 патчей применяются чисто и
+  воспроизводят рабочее дерево. `make check-packaging` сверяет все патчи и файлы
+  `suspend/`. Overlay pmaports: kernel `pkgrel=3` (все 12 патчей + 0005),
+  `xiaomi-sweet-audio` `pkgrel=2` (добавлены udev-правило и sleep-hook).
+- На телефоне установлены модули `snd-soc-aw88261.ko`, `q6afe.ko`,
+  `qcom_q6v5.ko`, `qcom-wdt.ko` (новые/обновлённые; `q6asm`, `q6asm-dai`,
+  `snd-soc-sm8250` — из Фазы 1), udev-правило и hook; бэкапы в
+  `/home/user/kbackup/phase2/`. ACF-бинарь на телефоне по-прежнему генерируется
+  из `firmware/acf/aw882xx_pid_2032_acf.txt` (`scripts/mk-acf.py`), сам стоковый
+  блоб не используется.
+
+## 2026-12-20: Фаза 3 начата — WCD9375/SoundWire, микрофон, стабильность ADSP
+
+- **Микрофон работает (AMIC1/ADC1).** Добавлены патчи `0013–0018`:
+  - `0013` `wcd937x` cansleep reset; `0014` pinctrl `swr_tx_data` на `gpio1`
+    (встроен в ядро, поэтому пришлось собрать и установить `vmlinuz.efi`);
+  - `0015` DTS `sm7150.dtsi`: `lpass_va_macro`, `lpass_tx_macro`, `lpass_rx_macro`,
+    `swr1`/`swr2` (без `dcodec`, с PDC wake IRQ); `0016` reset-pinctrl WCD9375
+    как gpio; `0017` L10A/L15A = 1.8 В; `0018` sweet DTS: `wcd9375`, swr codec
+    slaves `swr1`/`swr2`, `MultiMedia2` + `WCD Capture` BE (`TX_CODEC_DMA_TX_3`),
+    audio-routing AMIC1/2/3 + DMIC0..3, TX port mapping `<2 2 3 4>`.
+  - DTS reset on sweet: `&lpass_tlmm 6` (stock LPI gpio24), active low.
+- **Проверено на телефоне:** `/proc/asound/cards` → `Redmi Note 10 Pro`;
+  `MultiMedia1` + `MultiMedia2 capture`; `sdw:2:0:0217:010a:00:4` (RX),
+  `sdw:3:0:0217:010a:00:3` (TX); Headset Jack input. UCM `HiFi.conf`:
+  добавлены `PlaybackChannels 2`, устройство `Mic` (`hw:0,1`) и cset-маршрут
+  `TX DEC0 MUX=SWR_MIC`, `TX SMIC MUX0=ADC0`, `ADC1_MIXER/ADC1 Switch`,
+  `TX_AIF1_CAP Mixer DEC0`, `MultiMedia2 Mixer TX_CODEC_DMA_TX_3` (в Verb и Mic).
+  Loopback-тон 440 Гц через динамик → `pw-record` даёт Goertzel 440 ~230;
+  `arecord -D hw:0,1` тоже работает. `scripts/test-microphone.sh` добавлен.
+  DMIC0/DMIC2 и AMIC2/ADC2 (без гарнитуры) в первом тесте молчали — верхний
+  микрофон/DMIC и гарнитурный mic ещё проверить.
+- **Стабильность ADSP (обязательно для WCD9375/SoundWire):** без фикса ADSP
+  `sensor_process` падает через ~53 с после КАЖДОЙ загрузки (read-only sensor
+  registry у `hexagonrpcd 0.4.0`: `Tried to open ... for writing`; USER-PD DOG).
+  С активным SoundWire после этого `IRQ sync failed to resume: -16` и
+  `snd-sm8250: failed to instantiate card -16` — карта не возвращается до ребута.
+  Исправлено: в `/home/user/hexagonrpc-build/...` собран патченный `hexagonrpcd`
+  (commit `9f987970f9` + патчи `packaging/hexagonrpcd/0001–0006`, meson/clang,
+  установлены на телефон `/usr/bin/hexagonrpcd` и `/usr/lib/libhexagonrpc.so.0.4`,
+  бэкапы в `/home/user/kbackup/phase3/hexagonrpcd/`); смонтирован
+  `/dev/disk/by-partlabel/persist` в `/mnt/vendor/persist`
+  (`/etc/systemd/system/mnt-vendor-persist.mount`, enabled); `chmod -R a+rwX
+  /mnt/vendor/persist/sensors` (нужен именно r+w, `o+w` мало — файлы были 600);
+  drop-in для `hexagonrpcd-adsp-rootpd`/`-sensorspd` с
+  `-R /usr/share/qcom/sm7150/Xiaomi/sweet -P /mnt/vendor/persist/sensors/registry/`
+  и `RequiresMountsFor=/mnt/vendor/persist`. Сервисы `unmask`+`enable` обратно.
+  В репозитории это `scripts/setup-hexagonrpcd.sh` + `packaging/hexagonrpcd/`.
+  Проверено: >100 с uptime — 0 крашей ADSP, карта жива, 4-тоновый тест проходит.
+  На телефоне доустановлены пакеты `meson`, `samurai`, `linux-headers`.
+- **Сборка/установка ядра:** `vmlinuz.efi` собран на телефоне в
+  `/home/user/kbuild` (`make LLVM=1 ARCH=arm64 -j6 vmlinuz.efi`), установлен в
+  `/boot/vmlinuz` (бэкапы `/home/user/kbackup/phase3/vmlinuz.pre-phase3`,
+  `sm7150-xiaomi-sweet.dtb.pre-phase3`, `snd-soc-wcd937x.ko.zst.pre-phase3`,
+  `HiFi.conf.pre-phase3`). DTB пересобран с патчами 0015–0018. Первый полный
+  build ядра на телефоне занял ~1 ч (LTO thin); модули/DTB быстрые.
+  `scripts/build-modules.sh`/`install-modules.sh` теперь включают все
+  WCD9375/SoundWire/LPASS-модули плюс `vmlinuz.efi` (`BUILD_KERNEL=0`/`INSTALL_KERNEL=0`
+  для итераций).
+- **Тесты после изменений:** `scripts/test-four-tone.sh` проходит (ALSA 440/880 →
+  PW 880/440); `scripts/test-microphone.sh` — loopback 440 OK; `make check-patches`
+  (18 патчей), `make check-acf`, `make check-packaging` проходят.
+  UCM установлен на телефон и синхронизирован в packaging.
+- **Следующее (Фаза 3):** наушники (RX playback BE `RX_CODEC_DMA_RX_0` +
+  `RX_CODEC_DMA_RX_0`/`HPHL_OUT`/`HPHR_OUT` + UCM Headphones + MBHC jack),
+  проверить верхний/DMIC микрофон, гарнитурный mic (AMIC2 с гарнитурой), earpiece,
+  затем q6voice.

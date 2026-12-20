@@ -1,0 +1,27 @@
+diff --git a/drivers/watchdog/qcom-wdt.c b/drivers/watchdog/qcom-wdt.c
+--- a/drivers/watchdog/qcom-wdt.c
++++ b/drivers/watchdog/qcom-wdt.c
+@@ -307,7 +307,13 @@
+ {
+ 	struct qcom_wdt *wdt = dev_get_drvdata(dev);
+ 
+-	if (watchdog_active(&wdt->wdd))
++	/*
++	 * A boot-enabled watchdog is kept alive by the watchdog core worker
++	 * without WDOG_ACTIVE being set. Stop it as well, otherwise its
++	 * hrtimer cannot feed it while suspended and the bark (pretimeout)
++	 * IRQ panics the system.
++	 */
++	if (watchdog_active(&wdt->wdd) || watchdog_hw_running(&wdt->wdd))
+ 		qcom_wdt_stop(&wdt->wdd);
+ 
+ 	return 0;
+@@ -317,7 +323,7 @@
+ {
+ 	struct qcom_wdt *wdt = dev_get_drvdata(dev);
+ 
+-	if (watchdog_active(&wdt->wdd))
++	if (watchdog_active(&wdt->wdd) || watchdog_hw_running(&wdt->wdd))
+ 		qcom_wdt_start(&wdt->wdd);
+ 
+ 	return 0;

@@ -7,7 +7,7 @@ maintainer="Danila Tikhonov <danila@jiaxyga.com>"
 _flavor="postmarketos-qcom-sm7150"
 pkgname=linux-$_flavor
 pkgver=7.1_rc3
-pkgrel=2
+pkgrel=4
 pkgdesc="Mainline Kernel fork for SM7150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -41,6 +41,20 @@ source="
 	0002-asoc-q6asm-reset-and-wrap.patch
 	0003-asoc-sm8250-set-fmt-all-codecs.patch
 	0004-arm64-dts-qcom-sm7150-xiaomi-sweet-audio.patch
+	0005-arm64-dts-qcom-sm7150-xiaomi-fix-sd-cd-gpio-polarity.patch
+	0006-asoc-aw88261-reduce-log-spam.patch
+	0007-asoc-aw88261-add-tdm-support.patch
+	0008-asoc-aw88261-remove-volume-fade.patch
+	0009-asoc-aw88261-start-synchronously.patch
+	0010-asoc-q6afe-remove-debug-printks.patch
+	0011-remoteproc-qcom-q6v5-report-repeated-handover-once.patch
+	0012-watchdog-qcom-wdt-stop-boot-enabled-watchdog-on-suspend.patch
+	0013-asoc-wcd937x-use-cansleep-for-reset-gpio.patch
+	0014-pinctrl-qcom-sm7150-lpass-lpi-fix-swr_tx_data-mux-on-gpio1.patch
+	0015-arm64-dts-qcom-sm7150-add-lpass-macros-and-soundwire.patch
+	0016-arm64-dts-qcom-sm7150-fix-wcd9375-reset-pinctrl.patch
+	0017-arm64-dts-qcom-sm7150-xiaomi-common-pin-wcd9375-rails-to-1.8V.patch
+	0018-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-wcd9375-microphone.patch
 "
 builddir="$srcdir/linux-$_tag"
 
@@ -82,4 +96,18 @@ eabc7431d0fbb3d37f7ce685545c3eccfe02320a0fe3d4176ded9cd906e77cfd2885ecb1afe1c06a
 fc3fa9d3ea16b7dea3818b6b69a86f796dea3fbb1d4977918bd36b5d5b4770b85d4aa2111254c8dc073d31aea8186beca3778695495d2a583d95044b6a481a2c  0002-asoc-q6asm-reset-and-wrap.patch
 642eefb5653ce38ba61e8e01bfaa1e71715d70c554c0513cceb7376e2c5e4a6eaa00b6ef262d562f4b40866379018ac16d8abe0e2a406e9c91da7da86f1a4dec  0003-asoc-sm8250-set-fmt-all-codecs.patch
 6b89ea35f8c47b7938db75cbac16b5cece3b913dabb72d4141dd9bdb904e74fd72e242a184dc9371acfde1e6250729256f8f455340ddf02d2c801618c4728016  0004-arm64-dts-qcom-sm7150-xiaomi-sweet-audio.patch
+0ddf53a4557097b9e7886ae8814b06edc39ad1c0ca3b7e02cf094cc62e74a0c4881d43be679150dc5289cb187eba0b6d504102d1b9d11652765d0725e97bf321  0005-arm64-dts-qcom-sm7150-xiaomi-fix-sd-cd-gpio-polarity.patch
+7ed1ffd37f07610e79f470e7a6787341e63b0ca9050b89effb82ff142add8f14732382c854c5c8046df42cc907e817e0aa5a39e1a5887ba6a015879609882e0b  0006-asoc-aw88261-reduce-log-spam.patch
+45a338ce7e5aeb56cb739bf979c3f08813022650104eb1250c7b7e8c256564943cce12bcb953d614398aaf0981c72a03ababe911a31268b0ff293550285cd694  0007-asoc-aw88261-add-tdm-support.patch
+c2c6ae998b880b968cda1e6cf26f1fd687018b45f28a2cc10028d229b2e8af92bcf6fad117e25e1a0933721a7c713d6a97011e0fa3c6fa464fe6243a1ad112fc  0008-asoc-aw88261-remove-volume-fade.patch
+884c603cd7478c13223895ddbdc1412c73fc1091e8435db47dba077ec4b5ec0b9e77a2a1a7c8fe502896f9a7b8f422863d6e120a6fc485e07e5b36918d0c9b7d  0009-asoc-aw88261-start-synchronously.patch
+33dd04056c5cb9a18eac3c1155f54d199339d153e9ebfe798cb386d022682d19744ed016b4143487ee14e90253ce264a77e52aff634dcdd02cb24335199bc58c  0010-asoc-q6afe-remove-debug-printks.patch
+49f25cc251b6502073b3d05e7a519a90e245899a39c34312ece06aee23eee2c530cd4f24b68155ffab09e179f05757b7b4d3c79fe56a63da2d89336faa8ebca4  0011-remoteproc-qcom-q6v5-report-repeated-handover-once.patch
+a204554da65e874d57e2ef306a190e2d09f5ee340b82df4b2268a69d7e2b4c25182bfbc557ccbf765a021a0e542065d464821dad7d46e8d95250621ae88b908b  0012-watchdog-qcom-wdt-stop-boot-enabled-watchdog-on-suspend.patch
+3ca598dd33c4968d50d5b3f2948d325989cf78780d3a7e4534679f30c74de83be9fc82c952e8e70e7268a1e5ec407479611109276b3744efced45f6110788eb4  0013-asoc-wcd937x-use-cansleep-for-reset-gpio.patch
+e858a301b12ca5150fbbabf6050623df2013bdbed758d07a53d8f61b2f9828831c4bf34b5d28126b235b7e95aded49bdd01857c1b14c4c1881209a1cb47d4c47  0014-pinctrl-qcom-sm7150-lpass-lpi-fix-swr_tx_data-mux-on-gpio1.patch
+0f02efa1b37e5c9514e02590b82c5c35231d64c7b360a6ead058ce297db4d338a12786040185497eb33c6bebf9089bdf088abf63070245c4b0711c07305287ce  0015-arm64-dts-qcom-sm7150-add-lpass-macros-and-soundwire.patch
+a32ce49bd4b3549985bbf19d7bff6e3509cb795e210fa4aa723ef7ab8fddd8c4a7ddaf6b365fd5f7baaa9c515e75b405557aaa946486a4185a7729f6cb447702  0016-arm64-dts-qcom-sm7150-fix-wcd9375-reset-pinctrl.patch
+6c2a31d193103b4617534e977be394e6d00f5e10f3dd5eb5518d082f6a22b7aa4b6de314fa16ae392a82af5a24099c7b5850d10b92985c568e7f0c7c1107f2fd  0017-arm64-dts-qcom-sm7150-xiaomi-common-pin-wcd9375-rails-to-1.8V.patch
+3a13874ac32977a49b89395858d11e763d1c47989759e9c0b034f44b8c134216657e1ff8c4f18020c9aad680124fb888b27675d7f6db64fa9b6b515396c6aef0  0018-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-wcd9375-microphone.patch
 "

@@ -4,3 +4,16 @@
 0003-asoc-sm8250-set-fmt-all-codecs.patch
 0004-arm64-dts-qcom-sm7150-xiaomi-sweet-audio.patch
 0005-arm64-dts-qcom-sm7150-xiaomi-fix-sd-cd-gpio-polarity.patch
+0006-asoc-aw88261-reduce-log-spam.patch
+0007-asoc-aw88261-add-tdm-support.patch
+0008-asoc-aw88261-remove-volume-fade.patch
+0009-asoc-aw88261-start-synchronously.patch
+0010-asoc-q6afe-remove-debug-printks.patch
+0011-remoteproc-qcom-q6v5-report-repeated-handover-once.patch
+0012-watchdog-qcom-wdt-stop-boot-enabled-watchdog-on-suspend.patch
+0013-asoc-wcd937x-use-cansleep-for-reset-gpio.patch
+0014-pinctrl-qcom-sm7150-lpass-lpi-fix-swr_tx_data-mux-on-gpio1.patch
+0015-arm64-dts-qcom-sm7150-add-lpass-macros-and-soundwire.patch
+0016-arm64-dts-qcom-sm7150-fix-wcd9375-reset-pinctrl.patch
+0017-arm64-dts-qcom-sm7150-xiaomi-common-pin-wcd9375-rails-to-1.8V.patch
+0018-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-wcd9375-microphone.patch

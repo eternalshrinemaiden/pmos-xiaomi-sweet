@@ -22,8 +22,27 @@ a decoded text register table (`firmware/acf/`) with a generator
   loudness in software.
 - Standard 4-tone test (ALSA 440/880, PipeWire 880/440) passes with full-length
   tones and no cut-offs.
-- Not yet implemented: headphones (3.5 mm / WCD9375), built-in microphones,
-  headset mic, earpiece/receiver, voice-call audio, suspend/resume stability.
+- **Suspend/resume works:** 5/5 real s2idle cycles, with the 4-tone test passing
+  after every resume. This needs the fixes shipped in `suspend/`: disable the
+  Bluetooth UART wake line, stop a boot-enabled `qcom_wdt` watchdog during
+  suspend, and restart `hexagonrpcd-adsp-sensorspd` after resume.
+- **Log noise reduced:** upstream aw88261 v2 patches `2/7`–`5/7` (TDM, log spam,
+  fade removal, synchronous start), `q6afe` debug `printk` removal and
+  `dev_err_once` for the repeated handover message; the PLL retry spam is gone.
+- **Boot stability:** 10/10 test reboots created the sound card; the old
+  `deferred probe pending` messages were diagnosed as benign `-EPROBE_DEFER`.
+- **WCD9375 + SoundWire brought up (Phase 3):** LPASS VA/TX/RX macros, `swr1`/`swr2`,
+  and WCD9375 are wired in DTS (patches `0013`–`0018`). Capture path
+  `AMIC1 → ADC1 → SoundWire TX → DEC0 → MultiMedia2` works in ALSA and PipeWire
+  (`Built-in Microphone`); verified with a 440 Hz speaker-to-mic loopback
+  (`scripts/test-microphone.sh`). `WCD Capture` BE uses `TX_CODEC_DMA_TX_3`.
+- **ADSP crash workaround:** the `hexagonrpcd` 0.4.0 read-only sensor registry made
+  the ADSP `sensor_process` watchdog fire ~53 s after boot; with SoundWire active
+  that left the card dead (`failed to instantiate card -16`). `scripts/setup-hexagonrpcd.sh`
+  builds the patched daemon, mounts `persist` and points the hexagonrpcd services
+  at the writable registry; after that no ADSP crashes and the card stays up.
+- Not yet implemented: headphones (3.5 mm / WCD9375 playback + jack detection),
+  headset mic, earpiece/receiver, upper/DMIC microphone, voice-call audio.
 
 ## Hardware / topology
 
@@ -37,10 +56,10 @@ a decoded text register table (`firmware/acf/`) with a generator
   `firmware/acf/aw882xx_pid_2032_acf.txt` and `scripts/mk-acf.py` generates the
   binary from it; the stock vendor blob is not tracked in git (see
   `firmware/README.md`).
-- WCD9375 codec is present in the stock board DTS (for headphones/microphones)
-  but not yet wired in the mainline sweet DTS. Stock `handset` routing uses
-  `wsa_macro`/`wsa881x` over SoundWire, so the earpiece is likely a separate
-  WSA881x amplifier.
+- WCD9375 codec is wired in the mainline sweet DTS (patches `0015`–`0018`) over
+  `swr1`/`swr2`; capture uses `AMIC1`/`ADC1` through `MultiMedia2` (`hw:0,1`).
+  Stock `handset` playback routing uses `wsa_macro`/`wsa881x` over SoundWire, so
+  the earpiece is still to be investigated in Phase 3.
 
 ## What was fixed
 
@@ -51,6 +70,19 @@ a decoded text register table (`firmware/acf/`) with a generator
 | `patches/linux/0003-asoc-sm8250-set-fmt-all-codecs.patch` | Call `set_fmt()` on every codec DAI in a BE link (second AW88263S needs the negotiated I2S format too). |
 | `patches/linux/0004-arm64-dts-qcom-sm7150-xiaomi-sweet-audio.patch` | Sweet DTS: wire both `Speaker`/`Speaker2` amps into `speaker_playback_dai`, add ACF `firmware-name`. |
 | `patches/linux/0005-arm64-dts-qcom-sm7150-xiaomi-fix-sd-cd-gpio-polarity.patch` | SD card `cd-gpios` polarity fix for sweet (not audio; optional for audio-only installs). |
+| `patches/linux/0006-asoc-aw88261-reduce-log-spam.patch` | AW88261: Val Packett v2 `3/7` — PLL/sysst retry messages moved to `dev_dbg`; one aggregated `start failure` error if startup fails. |
+| `patches/linux/0007-asoc-aw88261-add-tdm-support.patch` | AW88261: Val Packett v2 `2/7` — TDM slot configuration and `DSP_A`/`DSP_B` formats. |
+| `patches/linux/0008-asoc-aw88261-remove-volume-fade.patch` | AW88261: Val Packett v2 `4/7` — remove software volume fade-in/out and its controls. |
+| `patches/linux/0009-asoc-aw88261-start-synchronously.patch` | AW88261: Val Packett v2 `5/7` — start the amplifier synchronously instead of via delayed work; verified on legacy q6afe/LPASS. |
+| `patches/linux/0010-asoc-q6afe-remove-debug-printks.patch` | Q6AFE: remove leftover debug `printk` calls (`DBG`, clock and SD-line dumps). |
+| `patches/linux/0011-remoteproc-qcom-q6v5-report-repeated-handover-once.patch` | `qcom_q6v5`: log the repeated "Handover signaled, but it already happened" message once instead of an interrupt-flood spam (from surya patch 0116). |
+| `patches/linux/0012-watchdog-qcom-wdt-stop-boot-enabled-watchdog-on-suspend.patch` | `qcom_wdt`: also stop/restart a boot-enabled watchdog (`WDOG_HW_RUNNING`) across suspend; otherwise the bark IRQ panics and reboots the phone during longer s2idle. |
+| `patches/linux/0013-asoc-wcd937x-use-cansleep-for-reset-gpio.patch` | `wcd937x`: use `gpiod_set_value_cansleep()` for the reset GPIO (the LPASS LPI GPIO controller can sleep). |
+| `patches/linux/0014-pinctrl-qcom-sm7150-lpass-lpi-fix-swr_tx_data-mux-on-gpio1.patch` | `pinctrl-sm7150-lpass-lpi`: select `swr_tx_data` on `gpio1` in the hardware function slot (without it SoundWire TX never enumerates). |
+| `patches/linux/0015-arm64-dts-qcom-sm7150-add-lpass-macros-and-soundwire.patch` | `sm7150.dtsi`: add `lpass-va/tx/rx-macro` and `swr1`/`swr2` controllers (correct clocks, no `dcodec` vote, PDC wake IRQ). |
+| `patches/linux/0016-arm64-dts-qcom-sm7150-fix-wcd9375-reset-pinctrl.patch` | `sm7150.dtsi`: mux the WCD9375 reset pin as GPIO instead of `cdc_pdm_rx` and stop forcing its level. |
+| `patches/linux/0017-arm64-dts-qcom-sm7150-xiaomi-common-pin-wcd9375-rails-to-1.8V.patch` | `sm7150-xiaomi-common.dtsi`: pin L10A/L15A to 1.8 V (WCD9375 `vdd-px`/`vdd-rxtx`/`vdd-buck`). |
+| `patches/linux/0018-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-wcd9375-microphone.patch` | Sweet DTS: add WCD9375/SoundWire nodes, `MultiMedia2` + `WCD Capture` DAI link, mic routing, TX port mapping `<2 2 3 4>`. |
 
 Userspace files:
 
@@ -60,6 +92,14 @@ Userspace files:
 - `firmware/acf/aw882xx_pid_2032_acf.txt` — decoded AW88263S ACF register table
   (provenance and legal notes in `firmware/README.md`); `scripts/mk-acf.py`
   builds the binary from it.
+- `suspend/91-bt-uart-no-wakeup.rules` and `suspend/50-adsp-sensorspd.sh` —
+  suspend/resume fixes for SM7150/sweet (disable Bluetooth UART wake, rearm
+  `hexagonrpcd-adsp-sensorspd` after resume).
+- `scripts/setup-hexagonrpcd.sh` + `packaging/hexagonrpcd/` — builds a patched
+  `hexagonrpcd` with writable sensor-registry support, mounts the `persist`
+  partition at `/mnt/vendor/persist` and installs the service drop-ins required
+  for stable WCD9375/SoundWire operation.
+- `scripts/test-microphone.sh` — speaker-to-mic loopback check via PipeWire.
 - PipeWire/WirePlumber is used as the audio server; PulseAudio backend must be
   replaced by `postmarketos-base-ui-audio-backend-pipewire` (see below).
 
@@ -71,6 +111,7 @@ Userspace files:
 ├── Makefile                   # helpers: patch checks, packaging checks
 ├── patches/linux/             # patches against sm7150-mainline/linux v7.1_rc3
 ├── ucm/                       # ALSA UCM2 files for sweet
+├── suspend/                   # udev rule and system-sleep hook for suspend/resume
 ├── packaging/                 # pmaports overlay, add-on APKBUILD, upstream notes
 ├── firmware/                  # decoded ACF register table (acf/) + README/LICENSE
 ├── scripts/                   # build/install/test helpers (run on phone)
@@ -129,19 +170,29 @@ KDIR=/home/user/kbuild ./scripts/build-modules.sh
 KERNEL_RELEASE=7.1.0-rc3-sm7150 sudo ./scripts/install-modules.sh
 ```
 
-`scripts/build-modules.sh` builds `snd-soc-aw88261.ko`, `q6asm.ko`,
-`q6asm-dai.ko`, `snd-soc-sm8250.ko` and `dtbs`; `scripts/install-modules.sh`
-backs up original modules and DTB to `/home/user/kbackup/repo-install/` and
-installs the new ones.
+`scripts/build-modules.sh` builds the AW88263S/WCD9375/SoundWire/LPASS-macro/
+q6asm/q6afe/sm8250/remoteproc/watchdog modules, `dtbs` and `vmlinuz.efi` (the
+pinctrl fix `0014` is built-in; set `BUILD_KERNEL=0` to skip the kernel during
+module iteration). `scripts/install-modules.sh` backs up original modules, kernel
+and DTB to `/home/user/kbackup/repo-install/` and installs the new ones.
 
-#### 3. Install UCM configuration and ACF firmware
+#### 3. Install UCM configuration, ACF firmware and stability fixes
 
 `install-configs.sh` generates the AW88263S ACF binary from the tracked register
 table (`firmware/acf/aw882xx_pid_2032_acf.txt`) with `scripts/mk-acf.py` and
-installs it together with the UCM files:
+installs it together with the UCM files (Speaker + Mic) and the suspend/resume
+fixes:
 
 ```sh
 sudo ./scripts/install-configs.sh
+```
+
+Then install the patched `hexagonrpcd` and `persist` mount (requires `meson`,
+`samurai`/`ninja`, `clang`, `linux-headers`; the script can download the source
+tarball of commit `9f987970f9`):
+
+```sh
+sudo ./scripts/setup-hexagonrpcd.sh
 ```
 
 Optional: to verify the generated binary against a stock blob from your own ROM
@@ -154,6 +205,8 @@ This installs:
 - `/usr/share/alsa/ucm2/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf`
 - `/usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin`
 - `/usr/lib/firmware/aw88261_acf.bin` (fallback filename)
+- `/etc/udev/rules.d/91-bt-uart-no-wakeup.rules`
+- `/usr/lib/systemd/system-sleep/50-adsp-sensorspd.sh`
 
 #### 4. Reboot and test
 
@@ -176,28 +229,51 @@ Standard check (do **not** stop PipeWire services during it):
 
 Tones are 2 s long at a quiet level (amplitude 0.08, amplifier volume 340,
 sink volume 70%). Expected result: all four tones play at full length without
-cut-offs. If you need direct ALSA, wait ~6 s after playback so WirePlumber
-suspends the idle sink and releases the PCM device.
+cut-offs. The script detects the user owning the active graphical session and
+waits until WirePlumber releases the PCM device before the direct ALSA tones.
+
+Microphone check:
+
+```sh
+./scripts/test-microphone.sh
+```
+
+It plays a 440 Hz tone through the speaker for 2 s and records it through the
+PipeWire `Built-in Microphone` source (UCM `Mic` device), verifying the 440 Hz
+component; a successful run ends with `Microphone check OK`.
 
 ## Known issues / notes
 
-- **LPASS boot race:** occasionally the sound card is not created on boot
-  (`qcom-sm7150-lpass-lpi-pinctrl: Failed to get clk 'core'` or
-  `MultiMedia1: error getting cpu dai name`). A reboot usually fixes it; see
-  surya patch `0032 drop unimplemented LPASS dcodec` as a possible permanent
-  workaround.
-- **Noisy PLL retries** in dmesg before I2S clock appears; harmless for playback.
+- **LPASS boot race (diagnosed):** 10/10 test boots created the sound card. The
+  `deferred probe pending: ... Failed to get clk 'core'` and
+  `MultiMedia1: error getting cpu dai name` messages are benign `-EPROBE_DEFER`
+  reasons while waiting for `q6afecc`/`q6asmdai`. Two older failures (out of ~25
+  recorded boots) had ADSP never publishing the audio PD/`apr_audio_svc`; a
+  reboot recovers.
+- **ADSP `sensor_process` crash after boot (fixed via hexagonrpcd workaround):**
+  stock pmOS `hexagonrpcd` 0.4.0 exposes a read-only sensor registry, so the ADSP
+  `sensor_process` watchdog fires ~53 s after boot (`USER-PD DOG detects stalled
+  initialization`). Without WCD9375 this only reset the ADSP, but with SoundWire
+  active the card then fails to re-instantiate (`IRQ sync failed to resume: -16`,
+  `failed to instantiate card -16`) until reboot. `scripts/setup-hexagonrpcd.sh`
+  installs a patched daemon with writable `-P` registry, mounts `persist` and adds
+  service drop-ins; verify with `dmesg` after >100 s uptime and `/proc/asound/cards`.
+- **Log spam:** PLL retry spam is suppressed by patch `0006`; only an aggregated
+  `start failure (-N)` is logged if the unrouted startup playback attempt cannot
+  lock. Repeated handover interrupts are logged once (patch `0011`).
+- **Suspend wake:** with the shipped udev rule Bluetooth can no longer wake the
+  phone from suspend (incoming calls still wake it through the modem). The
+  `qcom_wdt` patch `0012` prevents watchdog reboots during longer suspends.
 - **Volume:** `Speaker`/`Speaker2 PCM Playback Volume` 0 mutes the corresponding
   amplifier; UCM fixes both at 340 (−5 dB). PipeWire controls loudness in
   software (`pactl set-sink-volume`; 50% = −18 dB). Keep 340 for stable playback.
 - Changes under `/usr/lib/modules/...`, `/boot/dtbs/...`, `/usr/share/alsa/ucm2/...`
   and `/usr/lib/firmware/...` are not tracked by `apk`; package updates may
   overwrite manual installs. Prefer the pmaports overlay for a persistent setup.
-- `aw882xx_pid_2032_acf.bin` is a proprietary vendor binary; it is gitignored and
-  not stored in this repository. The tracked `firmware/acf/aw882xx_pid_2032_acf.txt`
-  is a decoded transcription of its register values and `scripts/mk-acf.py`
-  regenerates the 1304-byte binary locally; do not commit or redistribute the
-  stock blob itself.
+- `aw882xx_pid_2032_acf.bin` is not stored in this repository: it is generated at
+  install/build time from the tracked `firmware/acf/aw882xx_pid_2032_acf.txt`
+  register table with `scripts/mk-acf.py`, producing the 1304-byte binary
+  byte-for-byte. Do not commit or redistribute the stock vendor blob either.
 
 ## Packaging and distribution
 
@@ -216,11 +292,11 @@ suspends the idle sink and releases the PCM device.
 - [x] Replace the proprietary ACF blob with a decoded open register table + generator
 - [ ] Headphones (3.5 mm) playback + jack detection (WCD9375/SoundWire)
 - [ ] Earpiece/receiver and speakerphone routing (likely WSA881x + WCD9375)
-- [ ] Built-in microphones capture (WCD9375/DMIC)
-- [ ] Headset microphone
+- [x] Built-in microphone capture (AMIC1/ADC1/WCD9375/SoundWire; headset/top mic TBD)
+- [ ] Upper/DMIC microphone and headset microphone
 - [ ] Voice-call audio (modem + ADSP; currently not working in mainline)
 - [ ] Volume/mute integration via UCM/PipeWire (hardware keys, remembered state)
-- [ ] Suspend/resume stability without ADSP crashes
+- [x] Suspend/resume stability: 5/5 real s2idle cycles with audio test after resume
 - [ ] Bluetooth audio regression check (A2DP/HFP)
 - [ ] Upstream submission of DTS/driver/UCM patches
 
@@ -258,7 +334,7 @@ Python standard library.
 - `sm7150-mainline/linux` (v7.1_rc3) and `sm7150-mainline/alsa-ucm-conf`
 - Val Packett, upstream patch series "ASoC: codecs: aw88261: fixes and cleanup" (v2 1/7–7/7)
 - `woodyst/surya-pmos` — SM7150 audio bring-up, patch 0005 (`sm8250: call set_fmt on every
-  codec DAI`), UCM/50-series references
+  codec DAI`), patch 0116 (log repeated handover once), suspend/udev/power notes
 - `m0s4ik/thinksmart-view-debian` — Q6ASM reset/wrap patches
 - Stock MIUI V14.0.8.0.TKFMIXM vendor image for hardware layout and the original ACF register values
 - See `docs/hardware.md` and `docs/resources.md` for details and download links.

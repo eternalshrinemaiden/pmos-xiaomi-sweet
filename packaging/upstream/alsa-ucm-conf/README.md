@@ -28,6 +28,8 @@ Add HiFi configuration for the sweet sound card (Redmi Note 10 Pro).
 Speaker playback uses both AW88263S amplifiers on PRIMARY_MI2S_RX:
 left channel -> top speaker (0x34), right channel -> bottom speaker (0x35).
 Keep amplifier hardware volume at 340 (-5 dB); PipeWire controls loudness.
+Capture uses WCD9375 AMIC1/ADC1 -> SoundWire TX -> MultiMedia2 (hw:0,1)
+as the Built-in Microphone device.
 ```
 
 The same files can be sent to the upstream `alsa-project/alsa-ucm-conf` project;

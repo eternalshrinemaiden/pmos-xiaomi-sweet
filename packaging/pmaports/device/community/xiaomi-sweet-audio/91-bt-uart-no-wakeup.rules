@@ -1,0 +1,6 @@
+# Xiaomi sweet (SM7150): the Bluetooth UART RX wake line (88c000.serial)
+# triggers its PDC wake IRQ as soon as it is armed, aborting every s2idle
+# suspend. Disable it so suspend actually sleeps. Bluetooth can no longer wake
+# the phone; incoming calls still wake it through the modem.
+ACTION=="bind", SUBSYSTEM=="platform", KERNEL=="88c000.serial", ATTR{power/wakeup}="disabled"
+ACTION=="add",  SUBSYSTEM=="platform", KERNEL=="88c000.serial", ATTR{power/wakeup}="disabled"

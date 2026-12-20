@@ -5,18 +5,30 @@ English | [Русский](README.ru.md)
 This directory contains the packaging pieces for distributing xiaomi-sweet audio
 support to other postmarketOS users without manual kernel patching.
 
-There are three layers:
+There are four layers:
 
-1. **Kernel** — `patches/linux/0001..0004` add AW88263S support to `aw88261`,
-   Q6ASM stream reset/wrap fixes, `set_fmt()` for all codecs in a BE link, and the
-   sweet DTS audio nodes.
+1. **Kernel** — `patches/linux/0001..0018` add AW88263S support to `aw88261`
+   (including the remaining upstream v2 TDM/log/fade/sync-start patches), Q6ASM
+   reset/wrap and Q6AFE debug-printk fixes, `set_fmt()` for all codecs in a BE
+   link, the sweet DTS audio nodes, handover log deduplication, a `qcom_wdt`
+   suspend fix for boot-enabled watchdogs, and the WCD9375/SoundWire microphone
+   bring-up (LPASS macros, SWR controllers, reset pinctrl, 1.8 V rails, capture
+   DAI link). The LPASS pinctrl `swr_tx_data` fix is built-in.
 2. **Userspace UCM** — `ucm/` contains the ALSA UCM2 configuration for the
    `Redmi Note 10 Pro` sound card (stereo speakers, channel mapping left→top and
-   right→bottom).
+   right→bottom, plus the WCD9375 `Mic` capture device on `MultiMedia2`).
 3. **ACF firmware config** — the vendor `aw882xx_pid_2032_acf.bin` blob is
    replaced by a decoded register table in `firmware/acf/` and a generator
    (`scripts/mk-acf.py`) that rebuilds the binary byte-for-byte. The package
    builds and installs it automatically; no stock blob is needed.
+4. **Suspend fixes** — `suspend/` contains the udev rule that disables the
+   Bluetooth UART wake line and the system-sleep hook that rearms
+   `hexagonrpcd-adsp-sensorspd` after resume.
+5. **Stable ADSP with SoundWire** — `packaging/hexagonrpcd/` +
+   `scripts/setup-hexagonrpcd.sh` build a patched `hexagonrpcd` with writable
+   sensor-registry support, mount `persist` at `/mnt/vendor/persist` and install
+   the rootpd/sensorspd drop-ins. Without it the ADSP `sensor_process` crash at
+   ~53 s leaves the WCD9375/SoundWire card unable to re-probe until reboot.
 
 ## pmaports overlay
 
@@ -25,16 +37,20 @@ There are three layers:
 2026-12-20):
 
 - `device/community/linux-postmarketos-qcom-sm7150/` — the kernel package
-  APKBUILD with the four audio patches listed in `source`/`sha512sums`, plus the
+  APKBUILD with all eighteen patches listed in `source`/`sha512sums`, plus the
   patches and `config-postmarketos-qcom-sm7150.aarch64`. `pkgrel` is bumped to
-  `2`.
+  `4`.
 - `device/community/xiaomi-sweet-audio/` — add-on package `xiaomi-sweet-audio`
   that installs:
   - `/usr/share/alsa/ucm2/Xiaomi/sweet/HiFi.conf`
   - `/usr/share/alsa/ucm2/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf`
   - `/usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin`
     and `/usr/lib/firmware/aw88261_acf.bin` — AW88263S ACF firmware built at
-    package build time from `aw882xx_pid_2032_acf.txt` (`makedepends="python3"`).
+    package build time from `aw882xx_pid_2032_acf.txt` (`makedepends="python3"`);
+  - `/etc/udev/rules.d/91-bt-uart-no-wakeup.rules` — disables the
+    `88c000.serial` wake line that aborts suspend;
+  - `/usr/lib/systemd/system-sleep/50-adsp-sensorspd.sh` — restarts
+    `hexagonrpcd-adsp-sensorspd` after suspend.
 
 Apply it to a pmaports checkout:
 
@@ -79,7 +95,7 @@ Ready-to-copy files and notes for upstream repositories are in
 ## Checks
 
 `make check-packaging` verifies that the files copied into `packaging/` match
-the canonical `patches/linux/`, `ucm/`, `firmware/acf/` and `scripts/mk-acf.py`
-sources. Run it after changing those files and update the `sha512sums` in the
+the canonical `patches/linux/`, `ucm/`, `suspend/`, `firmware/acf/` and
+`scripts/mk-acf.py` sources. Run it after changing those files and update the `sha512sums` in the
 add-on `APKBUILD` if needed. `make check-acf` rebuilds the ACF binary from the
 text table and checks it against a local stock blob if present.

@@ -71,25 +71,41 @@ Linux (`sm7150-mainline/linux`, `v7.1_rc3`). Основан на состоян�
 **Цель:** убрать «иногда после перезагрузки нет карты», проверить suspend/resume,
 снизить шум в dmesg.
 
-- [ ] Собрать статистику: 10 перезагрузок, проверять `/proc/asound/cards` и
+- [x] Собрать статистику: 10 перезагрузок, проверять `/proc/asound/cards` и
       `dmesg | grep -E "lpass-lpi-pinctrl|MultiMedia1|q6afe|q6afecc"`.
-- [ ] Диагностировать `qcom-sm7150-lpass-lpi-pinctrl: Failed to get clk 'core'`:
-      `drivers/pinctrl/qcom/pinctrl-lpass-lpi.c` использует `devm_clk_bulk_get_optional`
-      и `clk_bulk_prepare_enable`; проверить, возвращается ли `-EPROBE_DEFER` и почему
-      проглатывается. Возможные решения: корректный deferred probe/порядок probe
-      `q6afecc`/`lpass_tlmm`.
-- [ ] Учесть разницу с `surya 0032`: удаление `dcodec` vote из LPASS-макросов лечит
+      Итог: 10/10 загрузок создали карту `Redmi Note 10 Pro`.
+- [x] Диагностировать `qcom-sm7150-lpass-lpi-pinctrl: Failed to get clk 'core'`:
+      это не ошибка, а причина deferred probe (`-EPROBE_DEFER`) в ожидании
+      `q6afecc`; `MultiMedia1: error getting cpu dai name` — то же ожидание
+      `q6asmdai`. Реальные (редкие, 2 из ~25 старых загрузок) сбои без карты:
+      ADSP поднялся, но не опубликовал audio PD/`apr_audio_svc`, поэтому
+      `q6afe/q6asm/q6afecc` не появились; перезагрузка или восстановление ADSP
+      после PDM-краша лечат.
+- [x] Учесть разницу с `surya 0032`: удаление `dcodec` vote из LPASS-макросов лечит
       таймаут probe макросов (актуально после Фазы 3), а не саму гонку pinctrl.
-- [ ] Проверить suspend/resume: `systemctl suspend`, пробуждение, 4-тоновый тест и
-      dmesg на краши ADSP. При проблемах смотреть runtime PM `q6asm`/`q6afe`/макросов
-      (в surya: `0120` runtime PM macro/dcodec votes, wireplumber `55-no-suspender.conf`).
-- [ ] Применить upstream v2 Val Packett по одному: `3/7` (log spam) — безопасно,
-      `2/7` TDM, `4/7` fade — с проверкой, `5/7` async start — осторожно (legacy
-      `q6afe` может стартовать раньше I2S-клока).
-- [ ] Оформить фиксы в `patches/linux/0005+`, обновить `series` и `make check-patches`.
+- [x] Проверить suspend/resume: `systemctl suspend`, пробуждение, 4-тоновый тест и
+      dmesg на краши ADSP. Итог: 5/5 реальных циклов s2idle (9–17 с), после каждого
+      4-тоновый тест проходит. По пути найдены и исправлены: wake от
+      `88c000.serial` (udev-правило), `qcom_wdt` не останавливал boot-enabled
+      watchdog (`WDOG_HW_RUNNING`) на suspend (патч 0012), `hexagonrpcd-adsp-sensorspd`
+      не перезапускался после сна (system-sleep hook).
+- [x] Применить upstream v2 Val Packett по одному: применены и проверены `3/7`
+      log spam (0006), `2/7` TDM (0007), `4/7` fade (0008), `5/7` sync start (0009);
+      на legacy q6afe синхронный старт работает, `start failure` в тонах нет.
+- [x] Оформить фиксы в `patches/linux/0005+`, обновить `series` и `make check-patches`:
+      добавлены 0006–0012 (включая чистку `q6afe` printk и дедупликацию handover),
+      `make check-patches` теперь применяет серию к временному индексу; обновлены
+      packaging и документация.
 
-**Критерий готовности:** 10/10 загрузок с рабочей картой (или точная диагностика),
-5/5 suspend/resume, нет спама `check pll lock fail`/таймаутов.
+Дополнительно: `make check-patches` проверяет всю серию последовательно через
+временный git-индекс (независимо от состояния рабочего дерева `KERNEL_SRC`).
+Известный внешний дефект `hexagonrpcd` 0.4.0 (ADSP `sensor_process` падал по
+USER-PD DOG из-за read-only sensor registry) закрыт в Фазе 3: патченный
+`hexagonrpcd` + монтирование `persist` — см. `scripts/setup-hexagonrpcd.sh`.
+
+**Критерий готовности:** 10/10 загрузок с рабочей картой ✔, 5/5 suspend/resume ✔,
+спам `check pll lock fail` убран ✔ (осталась одна агрегированная `start failure`
+на стартовую попытку без маршрута).
 
 ---
 
@@ -115,14 +131,38 @@ detection, гарнитурный микрофон, earpiece.
 
 Подшаги:
 
-1. **Микрофон**
-   - [ ] Добавить LPASS-макросы, SWR, WCD9375 и capture DAI-link в DTS.
-   - [ ] Расширить `build-modules.sh`/`install-modules.sh` модулями
-         `snd-soc-wcd937x`, `snd-soc-wcd937x-sdw`, `lpass-*-macro`, `soundwire-*`.
-   - [ ] UCM `Mic` на `MultiMedia2`/`hw:0,1` (`TX DEC0 MUX=SWR_MIC`,
-         `TX SMIC MUX0=ADC0`, `ADC1 Switch`).
-   - [ ] Проверить `arecord -D hw:0,1`, определить физические микрофоны sweet по
-         стоковым конфигам (нижний/верхний/DMIC).
+1. **Микрофон** — базово выполнено 2026-12-20
+   - [x] Добавить LPASS-макросы, SWR, WCD9375 и capture DAI-link в DTS:
+         патчи `0013` (cansleep reset), `0014` (pinctrl `swr_tx_data` на gpio1),
+         `0015` (LPASS VA/TX/RX macro + swr1/swr2, без `dcodec`, с pdc wake IRQ),
+         `0016` (reset GPIO как gpio), `0017` (L10A/L15A = 1.8 В),
+         `0018` (DTS sweet: WCD9375, swr1/swr2 кодеки, MM2 + `WCD Capture` DAI-link,
+         audio-routing). В sweet reset — `&lpass_tlmm 6` (`gpio24` в стоке),
+         TX port mapping `<2 2 3 4>`.
+   - [x] Расширить `build-modules.sh`/`install-modules.sh` модулями
+         `snd-soc-wcd937x`, `snd-soc-wcd937x-sdw`, `wcd-common/mbhc/classh`,
+         `lpass-*-macro`, `soundwire-bus/qcom`; туда же добавлена сборка/установка
+         `vmlinuz.efi` (pinctrl-фикс `0014` встроен в ядро).
+   - [x] UCM `Mic` на `MultiMedia2`/`hw:0,1` (`TX DEC0 MUX=SWR_MIC`,
+         `TX SMIC MUX0=ADC0`, `ADC1 Switch`); проверено `alsaucm` и PipeWire
+         (`Built-in Microphone`).
+   - [x] Проверить захват: WCD9375/SWR2 поднялись, `MultiMedia2 capture`,
+         `sdw:2:...`/`sdw:3:...`, Headset Jack input; `AMIC1 -> ADC1 -> SoundWire TX
+         -> DEC0 -> MultiMedia2` даёт живой сигнал. Проверено loopback: тон 440 Гц с
+         динамика через AMIC1 (`scripts/test-microphone.sh`, Goertzel ~230,
+         после тона — шум). В первом тесте DMIC0/DMIC2 и AMIC2/ADC2 дали только
+         стартовый переход/тишину (без гарнитуры AMIC2 ожидаемо молчит); верхний
+         микрофон/DMIC ещё нужно проверить отдельно.
+   - [x] Стабильность ADSP: до этого ADSP `sensor_process` падал через ~53 с после
+         каждого старта (read-only sensor registry у `hexagonrpcd` 0.4.0), а с
+         WCD9375/SoundWire карта после этого не пересоздавалась
+         (`IRQ sync failed to resume: -16`, `failed to instantiate card -16`).
+         Исправлено: патченный `hexagonrpcd` (патчи `packaging/hexagonrpcd/0001–0006`),
+         монтирование `persist` в `/mnt/vendor/persist`, drop-in с
+         `-R /usr/share/qcom/sm7150/Xiaomi/sweet -P /mnt/vendor/persist/sensors/registry/`,
+         `chmod -R a+rwX` на `persist/sensors`; скрипт
+         `scripts/setup-hexagonrpcd.sh`. После фикса — 0 крашей ADSP за >100 с,
+         карта живёт; 4-тоновый тест проходит.
 2. **Наушники + jack detection**
    - [ ] Playback BE через WCD9375 (`RX_CODEC_DMA_RX_0` → `swr1` → `lpass_rx_macro` →
          `wcd937x RX`, `HPHL_OUT`/`HPHR_OUT`).
@@ -140,6 +180,11 @@ detection, гарнитурный микрофон, earpiece.
 **Критерий готовности:** запись с встроенного микрофона; наушники играют и
 переключаются автоматически; гарнитурный микрофон работает; earpiece работает;
 основной динамик не сломан.
+
+Статус на 2026-12-20: микрофон (AMIC1/ADC1) работает в ALSA и PipeWire, основной
+динамик не сломан, ADSP-стабильность на паузе WCD9375 починена. Следующие шаги —
+наушники (playback BE WCD9375 + jack/MBHC + UCM Headphones), гарнитурный микрофон
+(AMIC2 после подключения гарнитуры), earpiece и второй (верхний/DMIC) микрофон.
 
 ---
 

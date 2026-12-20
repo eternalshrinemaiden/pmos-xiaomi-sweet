@@ -5,8 +5,8 @@
 maintainer="xiaomi-sweet audio contributors"
 pkgname=xiaomi-sweet-audio
 pkgver=0.1.0
-pkgrel=1
-pkgdesc="ALSA UCM config and AW88263S ACF firmware for Xiaomi Redmi Note 10 Pro (sweet)"
+pkgrel=3
+pkgdesc="ALSA UCM config, AW88263S ACF firmware and suspend fixes for Xiaomi Redmi Note 10 Pro (sweet)"
 url="https://github.com/eternalshrinemaiden/pmos-xiaomi-sweet"
 arch="aarch64"
 license="BSD-3-Clause AND MIT"
@@ -19,6 +19,8 @@ source="
 	xiaomi-XiaomiRedmiNote10Pro.conf
 	aw882xx_pid_2032_acf.txt
 	mk-acf.py
+	91-bt-uart-no-wakeup.rules
+	50-adsp-sensorspd.sh
 	xiaomi-sweet-audio.post-install
 "
 
@@ -37,12 +39,18 @@ package() {
 		"$pkgdir"/usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin
 	install -Dm644 "$builddir/aw882xx_pid_2032_acf.bin" \
 		"$pkgdir"/usr/lib/firmware/aw88261_acf.bin
+	install -Dm644 "$srcdir/91-bt-uart-no-wakeup.rules" \
+		"$pkgdir"/etc/udev/rules.d/91-bt-uart-no-wakeup.rules
+	install -Dm755 "$srcdir/50-adsp-sensorspd.sh" \
+		"$pkgdir"/usr/lib/systemd/system-sleep/50-adsp-sensorspd.sh
 }
 
 sha512sums="
-892f5a4789ee40607b0e499fe9653197514cb086af75e16e7c3e5610e30ce9e9d6321a709b29f2d17b087318f186446e0dbcba1da4e9320ea33c00faf7e182ff  HiFi.conf
+f0fe545ca13b8afa326fb60f2ee9ff1069b5fd709903995d86c3eab384a3bbce96c72b451cc290d7f4fdeb39a7ed453b81477b527d7657d62f1c36a646df0037  HiFi.conf
 f8d9a0ab6fcbca15376cf92aeb8f6d657864f9ae67b6e9d0db79ec13e458a4d18b9411d5ff0b62c1ebdd14c75c123d59d679ce877ea895692d08511fe719ce87  xiaomi-XiaomiRedmiNote10Pro.conf
 e418f533aed071bfdf8e54096b64e50a9c9e4f48ade4ca30fc88b6245761d85a1deeab397c581f6735e476d4952f100ccafccb74fec81be024e81754eb5376f9  aw882xx_pid_2032_acf.txt
 9e005fc12c3e38e0dc5a9666d781af510982bdcc0dcc9964f6131419e58d76afc44ae2d09dfb353c4486c0dba214f73931905a1d18396bb424fca56df7ccecf3  mk-acf.py
-3dc6b6895b4674ed2a9deb215faf0134b859bf48b3cbf2774ce3e37d42a95d9a23a4b4d70f7bcc16cf6a999671c575fa035a2d3722a9ef725a2256beee91f2db  xiaomi-sweet-audio.post-install
+9ee7692189ea182b91d492631919d125d696f60b8437b090eba3c5dca97c6242cd3ef5e5d313776945c5b31c277ebfdeb0767540c909c61d893ed7a411b0ab59  91-bt-uart-no-wakeup.rules
+0702b9bfecda6916cc120471c330f5d2690e6f176ba0d5594719890dd652f554d2a6d4532daa87c274c764c5924540bc87413947d04f0850bbbd77dc02ba67fb  50-adsp-sensorspd.sh
+88bcb37ef27427f28ef17da533030afe2b613c47d73d6846bc72a2a13b75c11f44880e47a381b7dd9c45a7aa0cb4719a6092056b7ff40f55cc8f12cd1d36984d  xiaomi-sweet-audio.post-install
 "
