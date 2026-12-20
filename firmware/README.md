@@ -1,5 +1,7 @@
 # AW88263S ACF firmware (proprietary vendor blob)
 
+English | [Русский](README.ru.md)
+
 The AW88263S ACF profile (`aw882xx_pid_2032_acf.bin`, chip ID `0x2032`, 1304 bytes)
 is a proprietary vendor firmware blob from Awinic / Xiaomi. It is **not**
 distributed in this repository and is **not covered** by the repository's open
@@ -38,6 +40,13 @@ it on your own device/private backup only.
 
    Alternatively pass its path explicitly when installing:
    `ARTIFACTS_FW=/path/to/aw882xx_pid_2032_acf.bin sudo ./scripts/install-configs.sh`
+
+   If the `xiaomi-sweet-audio` package from `packaging/pmaports/` is installed,
+   you can install the extracted blob directly with its helper:
+
+   ```sh
+   sudo xiaomi-sweet-install-acf /path/to/aw882xx_pid_2032_acf.bin
+   ```
 
 4. Install UCM configs and firmware:
 

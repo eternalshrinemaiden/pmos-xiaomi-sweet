@@ -1,5 +1,7 @@
 # Hardware and stock-firmware notes (xiaomi-sweet audio)
 
+English | [Русский](hardware.ru.md)
+
 ## Stock MIUI images used
 
 - Fastboot ROM: `sweet_global_images_V14.0.8.0.TKFMIXM_20231016.0000.00_13.0_global_86d031c692.tgz`
@@ -31,6 +33,9 @@
 - FE: `MultiMedia1` (`q6asmdai`).
 - BE: `speaker_playback_dai`: `PRIMARY_MI2S_RX` → `speaker_amp` (0x34) + `bot_speaker_amp`
   (0x35).
+- Verified channel mapping: left channel → top speaker (0x34, `Speaker`),
+  right channel → bottom speaker (0x35, `Speaker2`). This matches the stock
+  `sound-channel = <0>/<1>` assignment; no DTS swap is needed.
 - Amplifier driver: `sound/soc/codecs/aw88261.c` patched for `awinic,aw88263s`, PLL/sample
   rate/bit-width, TLV volume, boost-register masks.
 - Firmware name in DTS: `qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin`.
@@ -42,10 +47,13 @@
   - During playback: `0x04 SYSCTRL = 0x3440` (enabled/unmuted), `0x02 SYSST = 0x0111`
     (PLL/clock OK), `0x05 SYSCTRL2 = 0x044c` at volume 330.
   - `0x00 = 0x2032` (AW88263S chip ID).
-- Volume control: `amixer -c 0 cset name='Speaker PCM Playback Volume' 330` and same for
-  `Speaker2` (0 = −90 dB mute, 360 = 0 dB). UCM sets 340.
-- Standard 4-tone test: see `scripts/test-four-tone.sh`; do not stop PipeWire services
-  during testing to keep the GNOME volume slider alive.
+- Volume control: `amixer -c 0 cset name='Speaker PCM Playback Volume' 340` and same for
+  `Speaker2` (0 = −90 dB mute, 360 = 0 dB). UCM sets 340 and flips the level to the
+  software PipeWire sink volume. At 250 the level was too quiet/unstable in tests;
+  keep 340.
+- Standard 4-tone test: see `scripts/test-four-tone.sh` (amplitude 0.08, amp volume
+  340, sink 70%); do not stop PipeWire/pipewire-pulse/wireplumber services during
+  testing, otherwise the desktop volume control can disappear until re-login.
 - The critical cut-off bug was in `aw88261_reg_force_set()`: masks for BSTCTRL registers
   were passed without `~` to `regmap_update_bits()`, clearing/overwriting unrelated bits.
   Applying upstream patch 6/7 (`fix incorrect masks for boost regs`) restored full-length

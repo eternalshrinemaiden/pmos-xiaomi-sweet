@@ -1,0 +1,11 @@
+#!/bin/sh
+
+if [ ! -f /usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin ] &&
+   [ ! -f /usr/lib/firmware/aw88261_acf.bin ]; then
+	cat <<'EOF'
+* Xiaomi sweet audio: the proprietary AW88263S ACF firmware is not included.
+* Extract aw882xx_pid_2032_acf.bin from your own stock MIUI ROM, then run:
+*   sudo xiaomi-sweet-install-acf /path/to/aw882xx_pid_2032_acf.bin
+* Reboot after installing the patched kernel and firmware.
+EOF
+fi

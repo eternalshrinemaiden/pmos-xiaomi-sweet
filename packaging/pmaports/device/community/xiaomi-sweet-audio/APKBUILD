@@ -1,0 +1,40 @@
+# Add-on package for Xiaomi Redmi Note 10 Pro (sweet) speaker audio support.
+# Installs the UCM configuration and a helper for the proprietary ACF firmware.
+# Kernel patches are provided by the linux-postmarketos-qcom-sm7150 overlay.
+maintainer="xiaomi-sweet audio contributors"
+pkgname=xiaomi-sweet-audio
+pkgver=0.1.0
+pkgrel=0
+pkgdesc="ALSA UCM config and ACF firmware helper for Xiaomi Redmi Note 10 Pro (sweet)"
+url="https://github.com/eternalshrinemaiden/pmos-xiaomi-sweet"
+arch="aarch64"
+license="BSD-3-Clause AND MIT"
+depends="alsa-ucm-conf-qcom-sm7150"
+options="!check !archcheck !strip"
+install="xiaomi-sweet-audio.post-install"
+source="
+	HiFi.conf
+	xiaomi-XiaomiRedmiNote10Pro.conf
+	xiaomi-sweet-install-acf
+	xiaomi-sweet-audio.post-install
+"
+
+build() {
+	:
+}
+
+package() {
+	install -Dm644 "$srcdir/HiFi.conf" \
+		"$pkgdir"/usr/share/alsa/ucm2/Xiaomi/sweet/HiFi.conf
+	install -Dm644 "$srcdir/xiaomi-XiaomiRedmiNote10Pro.conf" \
+		"$pkgdir"/usr/share/alsa/ucm2/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf
+	install -Dm755 "$srcdir/xiaomi-sweet-install-acf" \
+		"$pkgdir"/usr/bin/xiaomi-sweet-install-acf
+}
+
+sha512sums="
+892f5a4789ee40607b0e499fe9653197514cb086af75e16e7c3e5610e30ce9e9d6321a709b29f2d17b087318f186446e0dbcba1da4e9320ea33c00faf7e182ff  HiFi.conf
+f8d9a0ab6fcbca15376cf92aeb8f6d657864f9ae67b6e9d0db79ec13e458a4d18b9411d5ff0b62c1ebdd14c75c123d59d679ce877ea895692d08511fe719ce87  xiaomi-XiaomiRedmiNote10Pro.conf
+e049df3913539d09d2d3b42947ca9f8c0891e857eadabba7396aa24750a29acf4d9d9ca727f93b162c0f884bddab235e13a21aa53dc0c27171c31396a77d0669  xiaomi-sweet-install-acf
+abf333f0a58a92f67f41f520aa0be3170a8deea1a5511f95a473ce4170726fbd8ce98b018094bdf1489e9dd5073df25d9d300c6613d35b558dc19a1c5b42b3ff  xiaomi-sweet-audio.post-install
+"

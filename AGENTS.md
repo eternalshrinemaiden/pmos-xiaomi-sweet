@@ -154,3 +154,21 @@
   `EAR SPKR PA Gain` — earpiece, вероятно, отдельный WSA881x, а не AW88263S.
 - Следующее: Фаза 2 (`docs/plan.md`) — статистика загрузок/гонка LPASS, suspend/resume,
   шум PLL; затем Фаза 3 (WCD9375).
+
+## 2026-12-20: упаковка для распространения и русские переводы
+- Добавлен `packaging/pmaports/` — overlay для pmaports: пропатченный
+  `device/community/linux-postmarketos-qcom-sm7150` (APKBUILD с 0001–0004,
+  `pkgrel=2`, config и патчи) и пакет `device/community/xiaomi-sweet-audio`
+  (UCM-файлы + `xiaomi-sweet-install-acf`, post_install напоминает про ACF).
+- `packaging/pmaports/apply-to-pmaports.sh` копирует overlay в checkout pmaports
+  (существующий kernel APKBUILD бэкапится). `make check-packaging` проверяет
+  синхронность копий с `patches/linux/` и `ucm/`.
+- Добавлены заметки `packaging/upstream/` (linux, alsa-ucm-conf,
+  firmware-xiaomi-sweet) на английском и русском.
+- README и документация: `README.ru.md`, `docs/hardware.ru.md`,
+  `docs/resources.ru.md`, `firmware/README.ru.md`, `packaging/README.ru.md`;
+  в английские документы добавлены ссылки на русские версии; README обновлён
+  под статус Phase 1 и упаковку.
+- Замечание: локальный `artifacts/sources/linux-v7.1_rc3` уже с применёнными
+  патчами, поэтому `make check-patches` на нём падает; для проверки нужен чистый
+  `git clone` тега `v7.1_rc3`. `git apply -R --check` на локальном дереве проходит.

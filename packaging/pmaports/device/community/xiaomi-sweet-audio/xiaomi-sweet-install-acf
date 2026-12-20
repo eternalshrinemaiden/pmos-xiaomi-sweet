@@ -1,0 +1,33 @@
+#!/bin/sh
+# Install the proprietary AW88263S ACF firmware from a user-supplied file.
+# The ACF blob is not redistributed by the xiaomi-sweet audio package.
+set -eu
+
+usage() {
+    echo "Usage: sudo $0 /path/to/aw882xx_pid_2032_acf.bin" >&2
+    exit 1
+}
+
+if [ "$(id -u)" -ne 0 ]; then
+    echo "Run as root: sudo $0 /path/to/aw882xx_pid_2032_acf.bin" >&2
+    exit 1
+fi
+[ "$#" -eq 1 ] || usage
+
+src=$1
+if [ ! -f "$src" ]; then
+    echo "File not found: $src" >&2
+    exit 1
+fi
+
+size=$(wc -c < "$src")
+if [ "$size" -ne 1304 ]; then
+    echo "Warning: expected a 1304-byte AW88263S ACF file, got $size bytes" >&2
+fi
+
+install -Dm644 "$src" \
+    /usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin
+install -Dm644 "$src" /usr/lib/firmware/aw88261_acf.bin
+
+echo "Installed AW88263S ACF firmware."
+echo "Reboot or reload the sound modules to use it."

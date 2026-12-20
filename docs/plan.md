@@ -159,8 +159,12 @@ detection, гарнитурный микрофон, earpiece.
 - [ ] Обновить `patches/linux/` (+ `series`), `README.md`, `AGENTS.md`,
       `docs/hardware.md`; проверить `make check-patches`.
 - [ ] Убрать остатки PulseAudio на телефоне (`90-sweet-alsa-card.pa`, udev-правило).
-- [ ] Подготовить upstream-серию: aw88261 (sample rate/bit width, log spam, boost
-      masks, TLV volume), DTS sweet, UCM.
+- [x] Подготовить упаковку для распространения: `packaging/pmaports/` (overlay
+      `linux-postmarketos-qcom-sm7150` + пакет `xiaomi-sweet-audio`), заметки
+      `packaging/upstream/`, `make check-packaging`; русские переводы документации.
+- [ ] Подготовить и отправить upstream-серию: aw88261 (sample rate/bit width, log spam,
+      boost masks, TLV volume), DTS sweet, UCM (MR/PR в pmaports, sm7150-mainline,
+      alsa-ucm-conf, upstream Linux).
 
 ---
 

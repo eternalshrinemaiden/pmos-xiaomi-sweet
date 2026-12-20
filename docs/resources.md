@@ -1,5 +1,7 @@
 # Resources and links
 
+English | [Русский](resources.ru.md)
+
 Large files and extracted working copies are kept in `artifacts/` (gitignored); this file
 lists where they came from.
 
