@@ -10,7 +10,7 @@
 ## Репозиторий (структура)
 - `patches/linux/` — патчи к ядру v7.1_rc3: `0001` aw88261/aw88263s+PLL+volume+маски, `0002` q6asm reset/wrap, `0003` sm8250 set_fmt для всех codec DAI, `0004` DTS sweet (два усилителя + ACF firmware-name).
 - `ucm/` — `Xiaomi/sweet/HiFi.conf` и `conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf`.
-- `firmware/` — только README/LICENSE/инструкция извлечения; сам `aw882xx_pid_2032_acf.bin` (AW88263S ACF из стокового MIUI) в git не входит, локально лежит в `artifacts/firmware/` и добавлен в `.gitignore`.
+- `firmware/` — README/LICENSE, декодированная таблица регистров `firmware/acf/aw882xx_pid_2032_acf.txt` (open source, генерирует бинарь `scripts/mk-acf.py`); сам стоковый `aw882xx_pid_2032_acf.bin` в git не входит, локально лежит в `artifacts/firmware/` и добавлен в `.gitignore`.
 - `scripts/` — `build-modules.sh`, `install-modules.sh`, `install-configs.sh`, `test-four-tone.sh`, `extract-stock-audio.sh`.
 - `docs/` — `hardware.md`, `resources.md` (ссылки на сток и upstream).
 - `artifacts/` — локальные крупные файлы (образы, ROM, распакованные `miui/`, `work/`, исходники); в git не входят.
@@ -172,3 +172,64 @@
 - Замечание: локальный `artifacts/sources/linux-v7.1_rc3` уже с применёнными
   патчами, поэтому `make check-patches` на нём падает; для проверки нужен чистый
   `git clone` тега `v7.1_rc3`. `git apply -R --check` на локальном дереве проходит.
+
+## 2026-12-20: ACF-бинарь декодирован и заменён открытой таблицей регистров
+
+- `artifacts/firmware/aw882xx_pid_2032_acf.bin` (1304 байта) — это не исполняемый код,
+  а контейнер ACF (формат `aw88395_lib.c`): внешний `aw_cfg_hdr` (80 байт: id
+  `0x0a15f908`, project `A2032`, custom `XiaoMiKliu`, version `01 00 00 00`,
+  hdr_version 1), таблица из 4 DDE (`aw_cfg_dde`, по 64 байта: type=2 DEFAULT,
+  dev_name `aw882xx`, bus/addr `0xffff`, channel 0/1, profile 0/10, data_type=4
+  HDR_REG, size, offset, crc8) и 4 секции `register bin` (заголовок 60 байт + u32
+  count + пары u16 reg/value; CRC8 poly 0x8c LSB-first в DDE, 32-bit check_sum
+  суммы байт секции с offset 4 в заголовке секции; ui_ver у секций 0x0408, 0x0801,
+  0x0408, 0x0902). Профили: 0=Music, 10=Receiver; channel 0=верхний (0x34),
+  channel 1=нижний (0x35); 45/44 регистров. Регистры 0x69–0x6c без имён в aw88261.h.
+- Добавлен `firmware/acf/aw882xx_pid_2032_acf.txt` с человекочитаемой таблицей
+  (пары reg/value, имена из aw88261.h, комментарии) и `scripts/mk-acf.py` (Python 3
+  stdlib), собирающий бинарь байт-в-байт (проверено `cmp` и `--verify`).
+- `scripts/install-configs.sh` теперь по умолчанию генерирует ACF из таблицы
+  (`ARTIFACTS_FW=...` остаётся как override для стокового/внешнего файла).
+- Пакет `xiaomi-sweet-audio` в `packaging/pmaports` больше не ставит помощник
+  `xiaomi-sweet-install-acf`: он копирует таблицу и генератор, собирает бинарь в
+  `build()` (`makedepends="python3"`, `pkgrel=1`) и ставит его сразу в
+  `/usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin` и
+  `/usr/lib/firmware/aw88261_acf.bin`.
+- Makefile: `make acf` (в `artifacts/firmware/`), `make check-acf` (сверка с
+  локальным стоковым блобом), `check-packaging` также сверяет `firmware/acf/` и
+  `scripts/mk-acf.py` с копиями в пакете.
+- Важно: это НЕ юридический clean-room — таблица является прямой транскрипцией
+  функциональных данных стокового ACF; в README/LICENSE это явно указано. Сам
+  стоковый бинарь по-прежнему не коммитим и не распространяем; сгенерированный
+  бинарь байт-в-байт совпадает со стоковым, поэтому в git его тоже не добавляем.
+- Документация обновлена: `README*.md`, `firmware/README*.md`, `firmware/LICENSE`,
+  `docs/hardware*.md`, `docs/plan.md`, `packaging/README*.md`,
+  `packaging/upstream/firmware-xiaomi-sweet/README*.md`,
+  `packaging/upstream/linux/README*.md`.
+- Уточнены формулировки после независимого ревью: ACF — контейнер конфигурационных
+  данных (не исполняемая прошивка; у AW88263S нет программируемого DSP), добавлено
+  явное указание, что `mk-acf.py` — независимая реализация по формату из GPL-2.0
+  драйвера ядра (`aw88395_lib.c`/`aw88261.h`), проект не заявляет о разрешении
+  или одобрении Xiaomi/Awinic.
+- По итогам второго ревью добавлены разделы Acknowledgements/Благодарности со
+  ссылками на GPL-2.0-only драйвер `aw88395` и оговоркой, что `mk-acf.py` — его
+  независимая реализация без копирования кода; ожидаемые размер (1304) и SHA-512
+  стокового/сгенерированного бинаря зафиксированы в `firmware/README*.md` и
+  проверяются `make check-acf` (сам бинарь в репозитории не хранится).
+- Проверено на телефоне (2026-12-20, SSH через USB): `make check-acf` проходит без
+  стокового блоба (только SHA-512); удалены оба установленных firmware-файла и
+  запущен `sudo ./scripts/install-configs.sh` — сгенерированы из
+  `firmware/acf/aw882xx_pid_2032_acf.txt`, SHA-512 `8d18fbc6…bb299e`, `cmp` с
+  бэкапом стокового бинаря совпал (`/home/user/kbackup/acf-test/`). Имитация
+  `build()` пакета на телефоне дала тот же бинарь; `sha512sums` APKBUILD сходятся.
+  Штатный 4-тоновый тест (`scripts/test-four-tone.sh`) при записи микрофоном ПК
+  (target 55) дал 4 тона по ~1.9–2.1 с: ALSA 440 (9.05–10.92), ALSA 880
+  (12.30–14.33), PW-Pulse 880 (15.60–17.67), PW-Pulse 440 (18.78–20.75).
+- Найден и исправлен баг: у всех shell-скриптов в `scripts/` не было shebang,
+  из-за чего `sudo ./scripts/install-configs.sh` (и Makefile-цели) падали с
+  `Exec format error`. Добавлен `#!/bin/sh` в `build-modules.sh`,
+  `extract-stock-audio.sh`, `install-configs.sh`, `install-modules.sh`,
+  `test-four-tone.sh`.
+- Перезагрузку для проверки cold-boot не делали (файл байт-в-байт совпадает со
+  стоковым, на диске установлен). Тестовый снимок репозитория на телефоне:
+  `/home/user/pmos-xiaomi-sweet`.

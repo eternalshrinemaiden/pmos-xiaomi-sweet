@@ -24,8 +24,15 @@ English | [Русский](hardware.ru.md)
   - `lib/modules/audio_aw882xx.ko`, `audio_wcd937x.ko`, `audio_machine_talos.ko`
   - `lib64/hw/audio.primary.sm6150.so`
   - `firmware/awinic/aw882xx_pid_2032_acf.bin` (chosen for AW88263S chip ID `0x2032`,
-    1304 bytes; local copy kept at `artifacts/firmware/aw882xx_pid_2032_acf.bin`,
-    gitignored, not redistributed — see `firmware/README.md`)
+    1304 bytes). The stock blob is kept only locally
+    (`artifacts/firmware/aw882xx_pid_2032_acf.bin`, gitignored); its decoded
+    register table is tracked in-repo as
+    `firmware/acf/aw882xx_pid_2032_acf.txt` and `scripts/mk-acf.py` rebuilds the
+    binary byte-for-byte from it. The ACF is a register-only configuration
+    container (no executable firmware; the AW88263S has no programmable DSP):
+    header metadata plus four register-only sections (Music/Receiver for
+    channel 0/1, 45/44 `u16` reg/value pairs), CRC8 per section. See
+    `firmware/README.md`.
 
 ## Current mainline topology (this repo)
 

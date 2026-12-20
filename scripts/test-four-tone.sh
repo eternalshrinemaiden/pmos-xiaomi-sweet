@@ -1,3 +1,4 @@
+#!/bin/sh
 # Standard 4-tone audio check (ALSA 440 -> ALSA 880 -> PipeWire-Pulse 880 -> PipeWire-Pulse 440).
 # Run on the phone as the logged-in desktop user; does NOT stop PipeWire services.
 set -eu

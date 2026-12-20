@@ -15,8 +15,10 @@ Linux (`sm7150-mainline/linux`, `v7.1_rc3`). Основан на состоян�
   - `0004` — DTS sweet: оба AW88263S (`Speaker`/`Speaker2`) в `speaker_playback_dai`,
     ACF `firmware-name`.
 - Усилители: два `awinic,aw88263s` на `i2c4`: top `0x34` (`speaker_amp`, канал 0),
-  bottom `0x35` (`bot_speaker_amp`, канал 1). ACF `aw882xx_pid_2032_acf.bin` — локально,
-  не в git.
+  bottom `0x35` (`bot_speaker_amp`, канал 1). ACF `aw882xx_pid_2032_acf.bin`
+  собирается из открытой таблицы `firmware/acf/aw882xx_pid_2032_acf.txt` скриптом
+  `scripts/mk-acf.py` (байт-в-байт совпадает со стоковым бинарём; сам стоковый
+  бинарь в git не входит).
 - UCM: `Xiaomi/sweet/HiFi.conf` + `conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf`.
   Сейчас описан только `Speaker`, `PRI_MI2S_RX Audio Mixer MultiMedia1 1`,
   громкость усилителей `340` (−5 дБ).

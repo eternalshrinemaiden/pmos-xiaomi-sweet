@@ -1,0 +1,260 @@
+# AW88263S register configuration profiles for Xiaomi Redmi Note 10 Pro (sweet)
+#
+# An independently documented textual representation of the AW88263S amplifier
+# configuration found in the stock Xiaomi MIUI 14 V14.0.8.0.TKFMIXM firmware.
+#
+# This file describes the ACF container structure and four hardware register
+# profiles (channel 0 = top speaker 0x34, channel 1 = bottom speaker 0x35;
+# profile 0 = Music, profile 10 = Receiver).  The configuration consists of
+# register addresses and values written to the AW88263S audio amplifiers by the
+# Linux aw88261/aw88395 driver.
+#
+# No executable firmware, vendor driver source code, or DSP program is
+# included: the AW88263S has no programmable DSP, and the ACF container holds
+# only header metadata and register pairs (u16 register index + u16 value).
+#
+# Format (parsed by scripts/mk-acf.py):
+#   [file]              header metadata (id, project, custom, version, ...)
+#   [section]           one block per amplifier channel and profile
+#   reg <addr> <value>  one register write (hex or decimal)
+#
+# The binary container can be reconstructed using the independently developed
+# scripts/mk-acf.py utility (standard-library Python only).  The container
+# layout follows the public Linux kernel driver sources
+# (sound/soc/codecs/aw88395/aw88395_lib.c, aw88395_lib.h, aw88261.h, GPL-2.0);
+# the register names in comments are taken from aw88261.h.
+#
+# Rebuild the binary:
+#   python3 scripts/mk-acf.py firmware/acf/aw882xx_pid_2032_acf.txt \
+#       -o aw882xx_pid_2032_acf.bin
+#
+# Provenance: register values were extracted from the stock Xiaomi firmware
+# (firmware/awinic/aw882xx_pid_2032_acf.bin, 1304 bytes).  This project is an
+# independent technical documentation and compatibility effort, not an official
+# Xiaomi or Awinic project.  This is a direct transcription of functional
+# hardware configuration data, not a clean-room reimplementation, and it does
+# not claim any permission or endorsement from the vendors.
+#
+# Container layout produced by the generator:
+#   outer header (80 bytes) + DDE table (64 bytes per section) + sections.
+#   Every section is an inner "register bin" header (60 bytes + 4-byte count)
+#   followed by the register pairs.  The generator fills in the DDE type
+#   (2 = default/device-profile), dev_name (aw882xx), bus/addr (0xffff),
+#   data_type (4 = HDR_REG), offsets, sizes, CRC8 and checksums, and the inner
+#   header fields (header version 0x01000000, data version 1, chip AW88263S,
+#   2-byte register and value fields).
+
+[file]
+id = 0x0a15f908
+project = A2032
+custom = XiaoMiKliu
+version = 01 00 00 00
+author_id = 0
+hdr_version = 1
+
+
+# Profile 0 (Music), channel 0 (top speaker 0x34): 45 registers.
+[section]
+channel = 0
+profile = 0
+name = Music
+ui_ver = 0x0408
+reg 0x03 0xffff  # SYSINTM
+reg 0x04 0x3440  # SYSCTRL
+reg 0x05 0x05a9  # SYSCTRL2
+reg 0x06 0x94e9  # I2SCTRL1
+reg 0x07 0x0075  # I2SCTRL2
+reg 0x08 0x1108  # I2SCTRL3
+reg 0x09 0x3940  # DACCFG1
+reg 0x0a 0x0030  # DACCFG2
+reg 0x0b 0x01e0  # DACCFG3
+reg 0x0c 0x0064  # DACCFG4
+reg 0x0d 0xa05b  # DACCFG5
+reg 0x0e 0x2392  # DACCFG6
+reg 0x0f 0x6e80  # DACCFG7
+reg 0x15 0x9838  # DACCFG9
+reg 0x20 0x2001  # DACST
+reg 0x30 0x460c  # DSMCFG1
+reg 0x31 0xc989  # DSMCFG2
+reg 0x32 0x3541  # DSMCFG3
+reg 0x33 0x4db8  # DSMCFG4
+reg 0x34 0xd6f9  # DSMCFG5
+reg 0x35 0x7ace  # DSMCFG6
+reg 0x36 0xec7c  # DSMCFG7
+reg 0x37 0x000c  # DSMCFG8
+reg 0x38 0x0030  # TESTIN
+reg 0x50 0x0080  # VSNTM1
+reg 0x52 0x20c4  # ISNCTRL1
+reg 0x53 0x0010  # ISNCTRL2
+reg 0x54 0x0000  # PLLCTRL1
+reg 0x55 0x00d8  # PLLCTRL2
+reg 0x56 0x2000  # PLLCTRL3
+reg 0x59 0x000c  # DITHERCFG1
+reg 0x5a 0xc103  # DITHERCFG2
+reg 0x60 0x0c0b  # BSTCTRL1
+reg 0x61 0x6979  # BSTCTRL2
+reg 0x62 0x04c1  # BSTCTRL3
+reg 0x63 0x260f  # BSTCTRL4
+reg 0x64 0x15c3  # BSTCTRL5
+reg 0x65 0x8d05  # BSTCTRL6
+reg 0x66 0x7f07  # BSTCTRL7
+reg 0x67 0x0002  # BSTCTRL8
+reg 0x68 0x3002  # BSTCTRL9
+reg 0x69 0x04a0
+reg 0x6a 0xa068
+reg 0x6b 0x8884
+reg 0x6c 0x1000
+
+# Profile 10 (Receiver), channel 0 (top speaker 0x34): 44 registers.
+[section]
+channel = 0
+profile = 10
+name = Receiver
+ui_ver = 0x0801
+reg 0x03 0xffff  # SYSINTM
+reg 0x04 0x44c0  # SYSCTRL
+reg 0x05 0x1269  # SYSCTRL2
+reg 0x06 0x94e9  # I2SCTRL1
+reg 0x07 0x0075  # I2SCTRL2
+reg 0x08 0x1108  # I2SCTRL3
+reg 0x09 0x3940  # DACCFG1
+reg 0x0a 0x0030  # DACCFG2
+reg 0x0b 0x01e0  # DACCFG3
+reg 0x0c 0x0064  # DACCFG4
+reg 0x0d 0xa05b  # DACCFG5
+reg 0x0e 0x2396  # DACCFG6
+reg 0x0f 0xee80  # DACCFG7
+reg 0x15 0x9838  # DACCFG9
+reg 0x20 0x2001  # DACST
+reg 0x30 0x460c  # DSMCFG1
+reg 0x31 0xc989  # DSMCFG2
+reg 0x32 0x3541  # DSMCFG3
+reg 0x33 0x4db8  # DSMCFG4
+reg 0x34 0xd6f9  # DSMCFG5
+reg 0x35 0x7ace  # DSMCFG6
+reg 0x36 0xec7c  # DSMCFG7
+reg 0x37 0x000c  # DSMCFG8
+reg 0x38 0x0030  # TESTIN
+reg 0x50 0x0080  # VSNTM1
+reg 0x52 0x20c4  # ISNCTRL1
+reg 0x53 0x0010  # ISNCTRL2
+reg 0x54 0x0000  # PLLCTRL1
+reg 0x55 0x00d8  # PLLCTRL2
+reg 0x59 0x000c  # DITHERCFG1
+reg 0x5a 0xc103  # DITHERCFG2
+reg 0x60 0x0c0b  # BSTCTRL1
+reg 0x61 0x0979  # BSTCTRL2
+reg 0x62 0x04c1  # BSTCTRL3
+reg 0x63 0x260f  # BSTCTRL4
+reg 0x64 0x15c3  # BSTCTRL5
+reg 0x65 0x8d05  # BSTCTRL6
+reg 0x66 0x7f07  # BSTCTRL7
+reg 0x67 0x0002  # BSTCTRL8
+reg 0x68 0x3002  # BSTCTRL9
+reg 0x69 0x04a0
+reg 0x6a 0xb068
+reg 0x6b 0x8884
+reg 0x6c 0x1000
+
+# Profile 0 (Music), channel 1 (bottom speaker 0x35): 45 registers.
+[section]
+channel = 1
+profile = 0
+name = Music
+ui_ver = 0x0408
+reg 0x03 0xffff  # SYSINTM
+reg 0x04 0x3440  # SYSCTRL
+reg 0x05 0x05a9  # SYSCTRL2
+reg 0x06 0x98e9  # I2SCTRL1
+reg 0x07 0x0077  # I2SCTRL2
+reg 0x08 0x1108  # I2SCTRL3
+reg 0x09 0x3940  # DACCFG1
+reg 0x0a 0x0030  # DACCFG2
+reg 0x0b 0x01e0  # DACCFG3
+reg 0x0c 0x0064  # DACCFG4
+reg 0x0d 0xa05b  # DACCFG5
+reg 0x0e 0x2392  # DACCFG6
+reg 0x0f 0x6e80  # DACCFG7
+reg 0x15 0x9838  # DACCFG9
+reg 0x20 0x2001  # DACST
+reg 0x30 0x460c  # DSMCFG1
+reg 0x31 0xc989  # DSMCFG2
+reg 0x32 0x3541  # DSMCFG3
+reg 0x33 0x4db8  # DSMCFG4
+reg 0x34 0xd6f9  # DSMCFG5
+reg 0x35 0x7ace  # DSMCFG6
+reg 0x36 0xec7c  # DSMCFG7
+reg 0x37 0x000c  # DSMCFG8
+reg 0x38 0x0030  # TESTIN
+reg 0x50 0x0080  # VSNTM1
+reg 0x52 0x20c4  # ISNCTRL1
+reg 0x53 0x0010  # ISNCTRL2
+reg 0x54 0x0000  # PLLCTRL1
+reg 0x55 0x00d8  # PLLCTRL2
+reg 0x56 0x2000  # PLLCTRL3
+reg 0x59 0x000c  # DITHERCFG1
+reg 0x5a 0xc103  # DITHERCFG2
+reg 0x60 0x0c0b  # BSTCTRL1
+reg 0x61 0x6979  # BSTCTRL2
+reg 0x62 0x04c1  # BSTCTRL3
+reg 0x63 0x260f  # BSTCTRL4
+reg 0x64 0x15c3  # BSTCTRL5
+reg 0x65 0x8d05  # BSTCTRL6
+reg 0x66 0x7f07  # BSTCTRL7
+reg 0x67 0x0002  # BSTCTRL8
+reg 0x68 0x3002  # BSTCTRL9
+reg 0x69 0x04a0
+reg 0x6a 0xa068
+reg 0x6b 0x8884
+reg 0x6c 0x1000
+
+# Profile 10 (Receiver), channel 1 (bottom speaker 0x35): 44 registers.
+[section]
+channel = 1
+profile = 10
+name = Receiver
+ui_ver = 0x0902
+reg 0x03 0xffff  # SYSINTM
+reg 0x04 0x44c0  # SYSCTRL
+reg 0x05 0x1279  # SYSCTRL2
+reg 0x06 0x98e9  # I2SCTRL1
+reg 0x07 0x0077  # I2SCTRL2
+reg 0x08 0x1108  # I2SCTRL3
+reg 0x09 0x3940  # DACCFG1
+reg 0x0a 0x0030  # DACCFG2
+reg 0x0b 0x01e0  # DACCFG3
+reg 0x0c 0x0064  # DACCFG4
+reg 0x0d 0xa05b  # DACCFG5
+reg 0x0e 0x2396  # DACCFG6
+reg 0x0f 0xee80  # DACCFG7
+reg 0x15 0x9838  # DACCFG9
+reg 0x20 0x2001  # DACST
+reg 0x30 0x460c  # DSMCFG1
+reg 0x31 0xc989  # DSMCFG2
+reg 0x32 0x3541  # DSMCFG3
+reg 0x33 0x4db8  # DSMCFG4
+reg 0x34 0xd6f9  # DSMCFG5
+reg 0x35 0x7ace  # DSMCFG6
+reg 0x36 0xec7c  # DSMCFG7
+reg 0x37 0x000c  # DSMCFG8
+reg 0x38 0x0030  # TESTIN
+reg 0x50 0x0080  # VSNTM1
+reg 0x52 0x20c4  # ISNCTRL1
+reg 0x53 0x0010  # ISNCTRL2
+reg 0x54 0x0000  # PLLCTRL1
+reg 0x55 0x00d8  # PLLCTRL2
+reg 0x59 0x000c  # DITHERCFG1
+reg 0x5a 0xc103  # DITHERCFG2
+reg 0x60 0x0c0b  # BSTCTRL1
+reg 0x61 0x0979  # BSTCTRL2
+reg 0x62 0x04c1  # BSTCTRL3
+reg 0x63 0x260f  # BSTCTRL4
+reg 0x64 0x15c3  # BSTCTRL5
+reg 0x65 0x8d05  # BSTCTRL6
+reg 0x66 0x7f07  # BSTCTRL7
+reg 0x67 0x0002  # BSTCTRL8
+reg 0x68 0x3002  # BSTCTRL9
+reg 0x69 0x04a0
+reg 0x6a 0xb068
+reg 0x6b 0x8884
+reg 0x6c 0x1000

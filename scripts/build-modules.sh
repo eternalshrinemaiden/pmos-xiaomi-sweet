@@ -1,3 +1,4 @@
+#!/bin/sh
 # Build audio modules and DTB on the phone
 # Usage: KDIR=/home/user/kbuild ./scripts/build-modules.sh
 set -eu

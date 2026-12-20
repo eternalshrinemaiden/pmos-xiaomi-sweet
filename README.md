@@ -5,8 +5,10 @@ English | [Русский](README.ru.md)
 Repository with kernel patches, ALSA UCM configuration, packaging overlay, and
 install/test scripts that bring up **speaker playback** on Xiaomi Redmi Note 10
 Pro (SM7150, codename `sweet`) running postmarketOS with the
-`sm7150-mainline` Linux kernel. The proprietary AW88263S ACF firmware blob is
-not redistributed here; see `firmware/README.md` for extraction instructions.
+`sm7150-mainline` Linux kernel. The AW88263S ACF configuration is included as
+a decoded text register table (`firmware/acf/`) with a generator
+(`scripts/mk-acf.py`); the vendor blob itself is not redistributed here, see
+`firmware/README.md`.
 
 ## Status (2026-12-20)
 
@@ -30,8 +32,10 @@ not redistributed here; see `firmware/README.md` for extraction instructions.
   - `0x34` — top speaker (`speaker_amp`, reset GPIO 64, IRQ 93, channel 0) → left
   - `0x35` — bottom speaker (`bot_speaker_amp`, reset GPIO 72, IRQ 56, channel 1) → right
 - Playback path: `MultiMedia1` → `PRIMARY_MI2S_RX` → both AW88263S amplifiers.
-- ACF firmware for chip ID `0x2032`: `aw882xx_pid_2032_acf.bin` (extracted locally
-  from the stock MIUI V14.0.8.0.TKFMIXM vendor image; not tracked in git, see
+- ACF configuration for chip ID `0x2032`: `aw882xx_pid_2032_acf.bin` (1304 bytes).
+  The decoded register table is tracked at
+  `firmware/acf/aw882xx_pid_2032_acf.txt` and `scripts/mk-acf.py` generates the
+  binary from it; the stock vendor blob is not tracked in git (see
   `firmware/README.md`).
 - WCD9375 codec is present in the stock board DTS (for headphones/microphones)
   but not yet wired in the mainline sweet DTS. Stock `handset` routing uses
@@ -53,8 +57,9 @@ Userspace files:
 - `ucm/Xiaomi/sweet/HiFi.conf` and `ucm/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf` —
   ALSA UCM2 configuration for the `Redmi Note 10 Pro` sound card (2-channel
   stereo route, fixed amplifier volume 340 = −5 dB).
-- `firmware/README.md` — legal notes and instructions for extracting the AW88263S
-  ACF firmware from your own stock MIUI ROM (blob is gitignored, not redistributed).
+- `firmware/acf/aw882xx_pid_2032_acf.txt` — decoded AW88263S ACF register table
+  (provenance and legal notes in `firmware/README.md`); `scripts/mk-acf.py`
+  builds the binary from it.
 - PipeWire/WirePlumber is used as the audio server; PulseAudio backend must be
   replaced by `postmarketos-base-ui-audio-backend-pipewire` (see below).
 
@@ -67,7 +72,7 @@ Userspace files:
 ├── patches/linux/             # patches against sm7150-mainline/linux v7.1_rc3
 ├── ucm/                       # ALSA UCM2 files for sweet
 ├── packaging/                 # pmaports overlay, add-on APKBUILD, upstream notes
-├── firmware/                  # README/LICENSE for the non-redistributed ACF blob
+├── firmware/                  # decoded ACF register table (acf/) + README/LICENSE
 ├── scripts/                   # build/install/test helpers (run on phone)
 ├── docs/                      # hardware notes, resources/links, working plan
 └── artifacts/                 # local-only downloads/extracted files (gitignored)
@@ -83,12 +88,12 @@ and Russian (`README.ru.md`, `docs/*.ru.md`, `firmware/README.ru.md`, `packaging
 For distribution to other users, use the overlay in `packaging/pmaports/`:
 
 - patched kernel package `linux-postmarketos-qcom-sm7150`;
-- add-on package `xiaomi-sweet-audio` with UCM files and
-  `xiaomi-sweet-install-acf` firmware helper.
+- add-on package `xiaomi-sweet-audio` with UCM files; the package builds the
+  AW88263S ACF firmware from `firmware/acf/aw882xx_pid_2032_acf.txt` and
+  installs it.
 
 See `packaging/README.md` (or `packaging/README.ru.md`) for the pmaports
-integration, build and deploy steps. The ACF blob still has to be extracted from
-a stock ROM by each user (or handled by a separate firmware repository).
+integration, build and deploy steps. No stock blob has to be extracted.
 
 ### Option B — manual installation (existing postmarketOS install)
 
@@ -129,19 +134,18 @@ KERNEL_RELEASE=7.1.0-rc3-sm7150 sudo ./scripts/install-modules.sh
 backs up original modules and DTB to `/home/user/kbackup/repo-install/` and
 installs the new ones.
 
-#### 3. Extract firmware and install UCM configuration
+#### 3. Install UCM configuration and ACF firmware
 
-The ACF blob is not included in the repository. Extract it from your own stock
-ROM (see `firmware/README.md` for the legal note and steps):
+`install-configs.sh` generates the AW88263S ACF binary from the tracked register
+table (`firmware/acf/aw882xx_pid_2032_acf.txt`) with `scripts/mk-acf.py` and
+installs it together with the UCM files:
 
 ```sh
-./scripts/extract-stock-audio.sh /path/to/sweet_global_images_V14.0.8.0.TKFMIXM_*.tgz artifacts/stock-extract
-mkdir -p artifacts/firmware
-cp artifacts/stock-extract/vendor-audio/firmware/awinic/aw882xx_pid_2032_acf.bin artifacts/firmware/
 sudo ./scripts/install-configs.sh
 ```
 
-`install-configs.sh` also accepts the blob path explicitly:
+Optional: to verify the generated binary against a stock blob from your own ROM
+or to install an externally supplied file, see `firmware/README.md` and use
 `ARTIFACTS_FW=/path/to/aw882xx_pid_2032_acf.bin sudo ./scripts/install-configs.sh`.
 
 This installs:
@@ -189,9 +193,11 @@ suspends the idle sink and releases the PCM device.
 - Changes under `/usr/lib/modules/...`, `/boot/dtbs/...`, `/usr/share/alsa/ucm2/...`
   and `/usr/lib/firmware/...` are not tracked by `apk`; package updates may
   overwrite manual installs. Prefer the pmaports overlay for a persistent setup.
-- `aw882xx_pid_2032_acf.bin` is a proprietary vendor firmware blob extracted from
-  stock MIUI and is gitignored / not part of this repository; do not commit or
-  redistribute it.
+- `aw882xx_pid_2032_acf.bin` is a proprietary vendor binary; it is gitignored and
+  not stored in this repository. The tracked `firmware/acf/aw882xx_pid_2032_acf.txt`
+  is a decoded transcription of its register values and `scripts/mk-acf.py`
+  regenerates the 1304-byte binary locally; do not commit or redistribute the
+  stock blob itself.
 
 ## Packaging and distribution
 
@@ -200,12 +206,14 @@ suspends the idle sink and releases the PCM device.
 - `packaging/upstream/` — files and notes for submitting the patches to
   `sm7150-mainline/linux`, `sm7150-mainline/alsa-ucm-conf`, upstream
   `alsa-ucm-conf`, and optionally `firmware-xiaomi-sweet`.
-- `make check-packaging` verifies that packaging copies stay in sync with
-  `patches/linux/` and `ucm/`.
+- `make check-acf` rebuilds the ACF binary from the text table (and compares it
+  with a local stock blob if present); `make check-packaging` verifies that
+  packaging copies stay in sync with `patches/linux/`, `ucm/` and `firmware/acf/`.
 
 ## Remaining audio backlog
 
 - [x] Verify stereo on both speakers (top/bottom, L/R channel mapping)
+- [x] Replace the proprietary ACF blob with a decoded open register table + generator
 - [ ] Headphones (3.5 mm) playback + jack detection (WCD9375/SoundWire)
 - [ ] Earpiece/receiver and speakerphone routing (likely WSA881x + WCD9375)
 - [ ] Built-in microphones capture (WCD9375/DMIC)
@@ -223,9 +231,27 @@ suspends the idle sink and releases the PCM device.
 - `ucm/` — **BSD-3-Clause** (see `ucm/LICENSE`).
 - `packaging/`, `scripts/`, `docs/`, `Makefile`, `README.md`, `README.ru.md`,
   `AGENTS.md` — **MIT** (see `LICENSE-MIT`).
-- `firmware/` — documentation only; the AW88263S ACF binary is proprietary, not
-  included, and not licensed under the project licenses (see `firmware/LICENSE`
-  and `firmware/README.md`).
+- `firmware/acf/` and `firmware/README*.md` — **MIT** (decoded ACF register table and
+  docs); the original vendor AW88263S ACF binary is proprietary, is not stored in
+  this repository, and is not licensed under the project licenses (see
+  `firmware/LICENSE` and `firmware/README.md`).
+
+## Acknowledgements
+
+The ACF container format was independently implemented based on publicly
+available format definitions and structures documented in the Linux kernel
+Awinic AW88395 driver.
+
+Relevant upstream references:
+
+- `sound/soc/codecs/aw88395/aw88395_lib.c`
+- `sound/soc/codecs/aw88395/aw88395_lib.h`
+- `sound/soc/codecs/aw88395/aw88395_data_type.h`
+
+The referenced Linux kernel driver is distributed under GPL-2.0-only. This
+project does not copy or redistribute the driver's source code. The Python
+generator `scripts/mk-acf.py` is an independent implementation using only the
+Python standard library.
 
 ## References / credits
 
@@ -234,5 +260,5 @@ suspends the idle sink and releases the PCM device.
 - `woodyst/surya-pmos` — SM7150 audio bring-up, patch 0005 (`sm8250: call set_fmt on every
   codec DAI`), UCM/50-series references
 - `m0s4ik/thinksmart-view-debian` — Q6ASM reset/wrap patches
-- Stock MIUI V14.0.8.0.TKFMIXM vendor image for hardware layout and ACF firmware
+- Stock MIUI V14.0.8.0.TKFMIXM vendor image for hardware layout and the original ACF register values
 - See `docs/hardware.md` and `docs/resources.md` for details and download links.

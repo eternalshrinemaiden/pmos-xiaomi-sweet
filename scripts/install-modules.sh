@@ -1,3 +1,4 @@
+#!/bin/sh
 # Install built audio modules and DTB on the phone (run on the phone with sudo).
 # Usage: KDIR=/home/user/kbuild sudo ./scripts/install-modules.sh
 set -eu

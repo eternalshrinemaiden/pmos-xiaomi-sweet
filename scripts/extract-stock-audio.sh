@@ -1,3 +1,4 @@
+#!/bin/sh
 # Extract audio-relevant files and stock DTS from a MIUI fastboot ROM.
 # Requires: tar, simg2img, lpunpack, 7z, dtc, python3 (host tools).
 # Usage: ./scripts/extract-stock-audio.sh <sweet_global_images_*.tgz> <output_dir>

@@ -1,7 +1,14 @@
-The AW88263S ACF firmware blob (`aw882xx_pid_2032_acf.bin`) is a proprietary
-vendor file from Awinic / Xiaomi and is NOT included in this repository. No
-open-source license is granted for it. All rights remain with the respective
-copyright holders.
+The files in firmware/acf/ (the decoded ACF register table) and
+scripts/mk-acf.py (the generator) are part of this repository and are covered
+by the repository's MIT license (see LICENSE-MIT). The register table is a
+transcription of functional hardware configuration data decoded from the
+stock vendor image; see firmware/README.md for provenance details.
 
-See README.md in this directory for legal notes and instructions on extracting
-the blob from a stock ROM you legally own.
+The vendor AW88263S ACF binary (aw882xx_pid_2032_acf.bin) is a proprietary
+vendor file from Awinic / Xiaomi and is NOT stored or redistributed by this
+repository. No open-source license is granted for the vendor binary itself;
+all rights remain with the respective copyright holders. A binary produced
+from the text table is byte-identical to the stock file and is intended for
+interoperability with hardware you own.
+
+See README.md in this directory for details.

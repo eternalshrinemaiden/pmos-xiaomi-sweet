@@ -22,9 +22,9 @@
 - Исправление масок boost-регистров (`~` в `aw88261_reg_force_set()`) не зависит
   от изменений частоты/громкости и должно идти первым коммитом серии, поскольку
   исправляет обрыв звука через ~0,1 с.
-- DTS-патч `0004` держите отдельно от драйверных изменений; укажите путь к
-  проприетарному ACF в `firmware-name`
-  (`qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin`) и fallback
-  `/usr/lib/firmware/aw88261_acf.bin`.
+- DTS-патч `0004` держите отдельно от драйверных изменений; укажите путь
+  `firmware-name` для ACF (`qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin`) и
+  fallback `/usr/lib/firmware/aw88261_acf.bin` (контейнер собирается из открытой
+  таблицы регистров этого репозитория).
 - Перед отправкой проверьте серию:
   `make check-patches KERNEL_SRC=/path/to/clean/linux-v7.1_rc3`.

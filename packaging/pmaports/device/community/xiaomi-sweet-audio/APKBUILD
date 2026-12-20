@@ -1,26 +1,31 @@
 # Add-on package for Xiaomi Redmi Note 10 Pro (sweet) speaker audio support.
-# Installs the UCM configuration and a helper for the proprietary ACF firmware.
+# Installs the UCM configuration and builds the AW88263S ACF firmware from the
+# open text register table (firmware/acf/aw882xx_pid_2032_acf.txt).
 # Kernel patches are provided by the linux-postmarketos-qcom-sm7150 overlay.
 maintainer="xiaomi-sweet audio contributors"
 pkgname=xiaomi-sweet-audio
 pkgver=0.1.0
-pkgrel=0
-pkgdesc="ALSA UCM config and ACF firmware helper for Xiaomi Redmi Note 10 Pro (sweet)"
+pkgrel=1
+pkgdesc="ALSA UCM config and AW88263S ACF firmware for Xiaomi Redmi Note 10 Pro (sweet)"
 url="https://github.com/eternalshrinemaiden/pmos-xiaomi-sweet"
 arch="aarch64"
 license="BSD-3-Clause AND MIT"
 depends="alsa-ucm-conf-qcom-sm7150"
+makedepends="python3"
 options="!check !archcheck !strip"
 install="xiaomi-sweet-audio.post-install"
 source="
 	HiFi.conf
 	xiaomi-XiaomiRedmiNote10Pro.conf
-	xiaomi-sweet-install-acf
+	aw882xx_pid_2032_acf.txt
+	mk-acf.py
 	xiaomi-sweet-audio.post-install
 "
 
 build() {
-	:
+	mkdir -p "$builddir"
+	python3 "$srcdir/mk-acf.py" "$srcdir/aw882xx_pid_2032_acf.txt" \
+		-o "$builddir/aw882xx_pid_2032_acf.bin"
 }
 
 package() {
@@ -28,13 +33,16 @@ package() {
 		"$pkgdir"/usr/share/alsa/ucm2/Xiaomi/sweet/HiFi.conf
 	install -Dm644 "$srcdir/xiaomi-XiaomiRedmiNote10Pro.conf" \
 		"$pkgdir"/usr/share/alsa/ucm2/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf
-	install -Dm755 "$srcdir/xiaomi-sweet-install-acf" \
-		"$pkgdir"/usr/bin/xiaomi-sweet-install-acf
+	install -Dm644 "$builddir/aw882xx_pid_2032_acf.bin" \
+		"$pkgdir"/usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin
+	install -Dm644 "$builddir/aw882xx_pid_2032_acf.bin" \
+		"$pkgdir"/usr/lib/firmware/aw88261_acf.bin
 }
 
 sha512sums="
 892f5a4789ee40607b0e499fe9653197514cb086af75e16e7c3e5610e30ce9e9d6321a709b29f2d17b087318f186446e0dbcba1da4e9320ea33c00faf7e182ff  HiFi.conf
 f8d9a0ab6fcbca15376cf92aeb8f6d657864f9ae67b6e9d0db79ec13e458a4d18b9411d5ff0b62c1ebdd14c75c123d59d679ce877ea895692d08511fe719ce87  xiaomi-XiaomiRedmiNote10Pro.conf
-e049df3913539d09d2d3b42947ca9f8c0891e857eadabba7396aa24750a29acf4d9d9ca727f93b162c0f884bddab235e13a21aa53dc0c27171c31396a77d0669  xiaomi-sweet-install-acf
-abf333f0a58a92f67f41f520aa0be3170a8deea1a5511f95a473ce4170726fbd8ce98b018094bdf1489e9dd5073df25d9d300c6613d35b558dc19a1c5b42b3ff  xiaomi-sweet-audio.post-install
+e418f533aed071bfdf8e54096b64e50a9c9e4f48ade4ca30fc88b6245761d85a1deeab397c581f6735e476d4952f100ccafccb74fec81be024e81754eb5376f9  aw882xx_pid_2032_acf.txt
+9e005fc12c3e38e0dc5a9666d781af510982bdcc0dcc9964f6131419e58d76afc44ae2d09dfb353c4486c0dba214f73931905a1d18396bb424fca56df7ccecf3  mk-acf.py
+3dc6b6895b4674ed2a9deb215faf0134b859bf48b3cbf2774ce3e37d42a95d9a23a4b4d70f7bcc16cf6a999671c575fa035a2d3722a9ef725a2256beee91f2db  xiaomi-sweet-audio.post-install
 "

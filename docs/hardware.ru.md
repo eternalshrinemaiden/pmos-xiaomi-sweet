@@ -24,8 +24,15 @@
   - `lib/modules/audio_aw882xx.ko`, `audio_wcd937x.ko`, `audio_machine_talos.ko`
   - `lib64/hw/audio.primary.sm6150.so`
   - `firmware/awinic/aw882xx_pid_2032_acf.bin` (выбран для chip ID AW88263S `0x2032`,
-    1304 байта; локальная копия в `artifacts/firmware/aw882xx_pid_2032_acf.bin`,
-    gitignored, не распространяется — см. `firmware/README.ru.md`)
+    1304 байта). Стоковый бинарь хранится только локально
+    (`artifacts/firmware/aw882xx_pid_2032_acf.bin`, gitignored); его
+    декодированная таблица регистров отслеживается в репозитории как
+    `firmware/acf/aw882xx_pid_2032_acf.txt`, а `scripts/mk-acf.py` собирает из неё
+    бинарь байт-в-байт. ACF — это контейнер только с конфигурацией регистров
+    (исполняемой прошивки нет; программируемого DSP у AW88263S нет): метаданные
+    заголовка и четыре секции только с регистрами (Music/Receiver для каналов
+    0/1, 45/44 пары `u16` регистр/значение), CRC8 на секцию. См.
+    `firmware/README.ru.md`.
 - В стоковом DTS также есть `wsa_macro` + `wsa881x` (SoundWire), а путь `handset`
   в `mixer_paths_wcd9375.xml` использует `WSA_CDC_DMA_RX_0`/`SpkrLeft`/
   `EAR SPKR PA Gain`; earpiece, вероятно, отдельный WSA881x, а не AW88263S.

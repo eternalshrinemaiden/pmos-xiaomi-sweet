@@ -21,8 +21,9 @@ The patches in `patches/linux/` apply to `sm7150-mainline/linux` tag `v7.1_rc3`
 - The boost-register mask fix (`~` masks in `aw88261_reg_force_set()`) is
   independent of the sample-rate/volume changes and should be the first commit
   in the series, because it fixes the ~0.1 s playback cut-off.
-- Keep patch `0004` DTS separate from driver changes; mention the proprietary ACF
-  file path in `firmware-name` (`qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin`)
-  and the fallback `/usr/lib/firmware/aw88261_acf.bin`.
+- Keep patch `0004` DTS separate from driver changes; mention the ACF
+  `firmware-name` path (`qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin`) and
+  the fallback `/usr/lib/firmware/aw88261_acf.bin` (the container is generated
+  from the open register table in this repository).
 - Verify with `make check-patches KERNEL_SRC=/path/to/clean/linux-v7.1_rc3`
   before sending the series.

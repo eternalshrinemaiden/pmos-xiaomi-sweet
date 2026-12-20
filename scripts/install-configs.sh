@@ -1,7 +1,12 @@
+#!/bin/sh
 # Install UCM configuration and AW88263S ACF firmware on the phone (run on the phone with sudo).
+# The ACF binary is generated from the open register table in firmware/acf/; a
+# stock vendor blob is not needed. Set ARTIFACTS_FW=/path/to/file.bin to install
+# an externally supplied ACF file instead.
 set -eu
 
 REPO_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+ACF_SRC=${ACF_SRC:-$REPO_DIR/firmware/acf/aw882xx_pid_2032_acf.txt}
 
 if [ "$(id -u)" -ne 0 ]; then
     echo "Run as root (sudo)" >&2
@@ -14,20 +19,29 @@ install -m 644 "$REPO_DIR/ucm/Xiaomi/sweet/HiFi.conf" \
 install -m 644 "$REPO_DIR/ucm/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf" \
     /usr/share/alsa/ucm2/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf
 
-FW=${ARTIFACTS_FW:-$REPO_DIR/artifacts/firmware/aw882xx_pid_2032_acf.bin}
-if [ ! -f "$FW" ]; then
-    FW="$REPO_DIR/artifacts/stock-extract/vendor-audio/firmware/awinic/aw882xx_pid_2032_acf.bin"
-fi
-if [ ! -f "$FW" ]; then
-    FW="$REPO_DIR/artifacts/work/vendor-audio/firmware/awinic/aw882xx_pid_2032_acf.bin"
-fi
-if [ ! -f "$FW" ]; then
-    echo "AW88263S ACF firmware not found." >&2
-    echo "Extract it from your own stock ROM with scripts/extract-stock-audio.sh" >&2
-    echo "and place it at artifacts/firmware/aw882xx_pid_2032_acf.bin," >&2
-    echo "or set ARTIFACTS_FW=/path/to/aw882xx_pid_2032_acf.bin." >&2
-    echo "See firmware/README.md for details." >&2
-    exit 1
+TMP_ACF=
+cleanup() {
+    if [ -n "$TMP_ACF" ]; then
+        rm -f "$TMP_ACF"
+    fi
+}
+trap cleanup EXIT
+
+if [ -n "${ARTIFACTS_FW:-}" ]; then
+    FW=$ARTIFACTS_FW
+    if [ ! -f "$FW" ]; then
+        echo "ACF file not found: $FW" >&2
+        exit 1
+    fi
+else
+    if ! command -v python3 >/dev/null 2>&1; then
+        echo "python3 is required to build the ACF firmware from $ACF_SRC." >&2
+        echo "Install python3, or set ARTIFACTS_FW=/path/to/aw882xx_pid_2032_acf.bin." >&2
+        exit 1
+    fi
+    TMP_ACF=$(mktemp /tmp/aw882xx_pid_2032_acf.XXXXXX)
+    python3 "$REPO_DIR/scripts/mk-acf.py" "$ACF_SRC" -o "$TMP_ACF"
+    FW=$TMP_ACF
 fi
 
 install -d /usr/lib/firmware/qcom/sm7150/xiaomi/sweet

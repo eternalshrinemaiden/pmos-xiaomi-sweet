@@ -13,9 +13,10 @@ There are three layers:
 2. **Userspace UCM** — `ucm/` contains the ALSA UCM2 configuration for the
    `Redmi Note 10 Pro` sound card (stereo speakers, channel mapping left→top and
    right→bottom).
-3. **ACF firmware** — `aw882xx_pid_2032_acf.bin` is a proprietary Awinic/Xiaomi
-   blob. It is not included in this repository and is not redistributed; users
-   must extract it from their own stock MIUI ROM.
+3. **ACF firmware config** — the vendor `aw882xx_pid_2032_acf.bin` blob is
+   replaced by a decoded register table in `firmware/acf/` and a generator
+   (`scripts/mk-acf.py`) that rebuilds the binary byte-for-byte. The package
+   builds and installs it automatically; no stock blob is needed.
 
 ## pmaports overlay
 
@@ -31,8 +32,9 @@ There are three layers:
   that installs:
   - `/usr/share/alsa/ucm2/Xiaomi/sweet/HiFi.conf`
   - `/usr/share/alsa/ucm2/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf`
-  - `/usr/bin/xiaomi-sweet-install-acf` — helper to install a user-extracted
-    ACF blob into `/usr/lib/firmware/...`.
+  - `/usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin`
+    and `/usr/lib/firmware/aw88261_acf.bin` — AW88263S ACF firmware built at
+    package build time from `aw882xx_pid_2032_acf.txt` (`makedepends="python3"`).
 
 Apply it to a pmaports checkout:
 
@@ -54,18 +56,13 @@ pmbootstrap build xiaomi-sweet-audio
 ```
 
 Then deploy them through your usual pmbootstrap workflow (`pmbootstrap install`
-or an APK repository) and install the proprietary firmware on the device:
-
-```sh
-# on the phone, with the ACF file extracted from your own stock ROM
-sudo xiaomi-sweet-install-acf /path/to/aw882xx_pid_2032_acf.bin
-sudo reboot
-```
+or an APK repository) and reboot the phone. The ACF firmware is installed by the
+`xiaomi-sweet-audio` package; users do not need to extract the stock blob.
 
 For a public repository, the packages need to be built and published (for
 example via `pmbootstrap` + a signed APK index) or submitted to pmaports as a
-merge request. The firmware blob should be handled by users or by a separate
-legal process; do not add it to this repository.
+merge request. Do not add the stock vendor blob to this repository; the open
+register table and generator replace it.
 
 ## Upstream submission
 
@@ -82,5 +79,7 @@ Ready-to-copy files and notes for upstream repositories are in
 ## Checks
 
 `make check-packaging` verifies that the files copied into `packaging/` match
-the canonical `patches/linux/` and `ucm/` sources. Run it after changing those
-files and update the `sha512sums` in the add-on `APKBUILD` if needed.
+the canonical `patches/linux/`, `ucm/`, `firmware/acf/` and `scripts/mk-acf.py`
+sources. Run it after changing those files and update the `sha512sums` in the
+add-on `APKBUILD` if needed. `make check-acf` rebuilds the ACF binary from the
+text table and checks it against a local stock blob if present.
