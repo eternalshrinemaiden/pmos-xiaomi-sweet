@@ -1,0 +1,1 @@
+SUBSYSTEM=="platform", KERNEL=="62e?0000.soundwire", ATTR{power/control}="on"

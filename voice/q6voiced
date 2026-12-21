@@ -1,0 +1,4 @@
+# q6voiced configuration for Xiaomi Redmi Note 10 Pro (sweet)
+# CS-Voice is PCM device 4 on card 0 (MultiMedia1-4 occupy devices 0-3).
+q6voice_card=0
+q6voice_device=4

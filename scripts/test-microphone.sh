@@ -34,32 +34,34 @@ with wave.open(path, 'wb') as w:
     w.setsampwidth(2)
     w.setframerate(sr)
     for i in range(n):
-        v = int(0.08 * 32767 * math.sin(2 * math.pi * 440 * i / sr))
+        v = int(0.01 * 32767 * math.sin(2 * math.pi * 440 * i / sr))
         w.writeframes(struct.pack('<hh', v, v))
 PY
 chmod 644 "$TMPDIR/tone_440.wav"
 
 i=0
-while ! PW pactl list sources short 2>/dev/null | grep -qE 'HiFi__Mic__source|Built-in Microphone'; do
+while ! PW pactl list sources short 2>/dev/null | grep -qE 'HiFi__(Mic|Headset_Mic)__source|Built-in Microphone|Headset Microphone'; do
     i=$((i+1))
     if [ $i -ge 20 ]; then
-        echo "PipeWire source 'Built-in Microphone' not found; check UCM/logs" >&2
+        echo "PipeWire microphone source not found; check UCM/logs" >&2
         PW pactl list sources short >&2 || true
         exit 1
     fi
     sleep 1
 done
+echo "PipeWire default source: $(PW pactl get-default-source 2>/dev/null || true)"
 
 PW pactl set-default-source @DEFAULT_SOURCE@ >/dev/null 2>&1 || true
 PW pactl set-source-mute @DEFAULT_SOURCE@ 0 >/dev/null 2>&1 || true
 PW pactl set-source-volume @DEFAULT_SOURCE@ 100% >/dev/null 2>&1 || true
-PW pactl set-sink-mute @DEFAULT_SINK@ 0 >/dev/null 2>&1 || true
-PW pactl set-sink-volume @DEFAULT_SINK@ 70% >/dev/null 2>&1 || true
+SPEAKER_SINK=alsa_output.platform-sound.HiFi__Speaker__sink
+PW pactl set-sink-mute "$SPEAKER_SINK" 0 >/dev/null 2>&1 || true
+PW pactl set-sink-volume "$SPEAKER_SINK" 70% >/dev/null 2>&1 || true
 
-( timeout 6 pw-record --rate 48000 --channels 1 --format s16 "$TMPDIR/mic.wav" >/dev/null 2>&1 ) &
+( PW timeout 6 pw-record --rate 48000 --channels 1 --format s16 "$TMPDIR/mic.wav" >/dev/null 2>&1 ) &
 REC_PID=$!
 sleep 0.8
-PW pw-play "$TMPDIR/tone_440.wav"
+PW pw-play --target="$SPEAKER_SINK" "$TMPDIR/tone_440.wav"
 wait "$REC_PID" || true
 
 python3 - "$TMPDIR/mic.wav" <<'PY'
@@ -93,7 +95,7 @@ for i in range(0, len(vals), 12000):
     best_rms = max(best_rms, r)
     print(f"{i/sr:4.2f}s rms={r:7.1f} 440Hz={g:7.1f}")
 print(f"Peak component: 440Hz={best440:.1f}, rms={best_rms:.1f}")
-if best440 < 30.0:
+if best440 < 10.0:
     print("Microphone check FAILED: 440 Hz tone not detected", file=sys.stderr)
     sys.exit(1)
 print("Microphone check OK")

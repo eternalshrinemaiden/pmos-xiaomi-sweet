@@ -7,7 +7,7 @@ maintainer="Danila Tikhonov <danila@jiaxyga.com>"
 _flavor="postmarketos-qcom-sm7150"
 pkgname=linux-$_flavor
 pkgver=7.1_rc3
-pkgrel=4
+pkgrel=9
 pkgdesc="Mainline Kernel fork for SM7150 devices"
 arch="aarch64"
 _carch="arm64"
@@ -55,6 +55,26 @@ source="
 	0016-arm64-dts-qcom-sm7150-fix-wcd9375-reset-pinctrl.patch
 	0017-arm64-dts-qcom-sm7150-xiaomi-common-pin-wcd9375-rails-to-1.8V.patch
 	0018-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-wcd9375-microphone.patch
+	0019-arm64-dts-qcom-sm7150-xiaomi-sweet-add-wcd9375-headphone-playback.patch
+	0020-pinctrl-qcom-sm7150-lpass-lpi-fix-swr_rx_data-mux-on-gpio5.patch
+	0021-asoc-qcom-q6dsp-clocks-guard-against-missing-drvdata-on-adsp-recovery.patch
+	0022-arm64-dts-qcom-sm7150-xiaomi-sweet-route-headset-mic-adc2-via-tx-swr-adc0.patch
+	0023-asoc-qcom-q6voice-import-cs-voice-call-driver.patch
+	0024-arm64-dts-qcom-sm7150-add-q6voice-apr-services.patch
+	0025-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-q6voice-call-audio.patch
+	0026-asoc-qcom-q6voice-take-call-uplink-from-codec-dma.patch
+	0027-asoc-qcom-q6voice-implement-cvs-stream-and-volume-mute.patch
+	0028-asoc-qcom-q6voice-use-vendor-vocproc-topologies.patch
+	0029-asoc-qcom-q6voice-pair-cvd-sessions-using-voicemode1-name.patch
+	0030-asoc-qcom-q6voice-default-tx-topology-to-passthrough.patch
+	0031-asoc-qcom-q6voice-log-vocproc-ports-at-call-setup.patch
+	0032-asoc-qcom-q6voice-mute-call-uplink-in-dsp.patch
+	0033-asoc-qdsp6-q6asm-dai-remember-open-but-not-running-stream.patch
+	0034-asoc-qdsp6-q6routing-rebuild-adm-matrix-on-reroute.patch
+	0035-asoc-qdsp6-q6asm-dai-keep-session-on-unchanged-prepare.patch
+	0036-asoc-qdsp6-q6asm-open-pcm-streams-with-media-format-v5.patch
+	0037-asoc-qdsp6-q6asm-popp-topology-knob.patch
+	0038-asoc-qdsp6-q6core-load-topology-modules-knob.patch
 "
 builddir="$srcdir/linux-$_tag"
 
@@ -91,7 +111,7 @@ package() {
 
 sha512sums="
 bb837959e337c66ff374d8f3aac6593723c4f4eb69fb18f9ff25c5c096c6656fd71149e105255c0f97c83e0bf547b0b0e94ca23eabde7b5f88308e9ecd784e3d  linux-postmarketos-qcom-sm7150-v7.1_rc3.tar.gz
-8526d7403a28e01a2a7f42411f3e244c6be8fca6aa962930b61ae8aec9d66b4a69e9ad68481bb677be36f5fef8885235689be15674b24f77ac043d715fad20df  config-postmarketos-qcom-sm7150.aarch64
+1d1083287619d0954bf1794c5f2c465c47aa003c81840ec6f4103653ed56599b931285fbae1b9023b4471681c25084bae2b76089a87364f3e326cbad20e7ea7c  config-postmarketos-qcom-sm7150.aarch64
 eabc7431d0fbb3d37f7ce685545c3eccfe02320a0fe3d4176ded9cd906e77cfd2885ecb1afe1c06aba635fa232c17e962521baa692a458e4f14257577aa65063  0001-asoc-aw88261-aw88263s-and-fixes.patch
 fc3fa9d3ea16b7dea3818b6b69a86f796dea3fbb1d4977918bd36b5d5b4770b85d4aa2111254c8dc073d31aea8186beca3778695495d2a583d95044b6a481a2c  0002-asoc-q6asm-reset-and-wrap.patch
 642eefb5653ce38ba61e8e01bfaa1e71715d70c554c0513cceb7376e2c5e4a6eaa00b6ef262d562f4b40866379018ac16d8abe0e2a406e9c91da7da86f1a4dec  0003-asoc-sm8250-set-fmt-all-codecs.patch
@@ -110,4 +130,24 @@ e858a301b12ca5150fbbabf6050623df2013bdbed758d07a53d8f61b2f9828831c4bf34b5d28126b
 a32ce49bd4b3549985bbf19d7bff6e3509cb795e210fa4aa723ef7ab8fddd8c4a7ddaf6b365fd5f7baaa9c515e75b405557aaa946486a4185a7729f6cb447702  0016-arm64-dts-qcom-sm7150-fix-wcd9375-reset-pinctrl.patch
 6c2a31d193103b4617534e977be394e6d00f5e10f3dd5eb5518d082f6a22b7aa4b6de314fa16ae392a82af5a24099c7b5850d10b92985c568e7f0c7c1107f2fd  0017-arm64-dts-qcom-sm7150-xiaomi-common-pin-wcd9375-rails-to-1.8V.patch
 3a13874ac32977a49b89395858d11e763d1c47989759e9c0b034f44b8c134216657e1ff8c4f18020c9aad680124fb888b27675d7f6db64fa9b6b515396c6aef0  0018-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-wcd9375-microphone.patch
+0f5ecd8549a3cc63637977dc2b91fe66145ff5349bfe1471f8907e73d27aeb025e0753ffc53790863212d47af08bf78a8d72c5935bf71ba3349e81dd6b53e741  0019-arm64-dts-qcom-sm7150-xiaomi-sweet-add-wcd9375-headphone-playback.patch
+9331eb86e02ff30922eb07643581106961e5c72456b797c739b90fbdd804ad62424245537443ec1e44179a3fe3531e57ec749250b7452829c9e7731104b361a2  0020-pinctrl-qcom-sm7150-lpass-lpi-fix-swr_rx_data-mux-on-gpio5.patch
+1b7cd38f9129087bca19ff34b388260173f87f7a5f656ad5757277a3536c7cf63c37dc5f39d5ae627871552075469de4f1ac150ca70c1782ea853f89857e541c  0021-asoc-qcom-q6dsp-clocks-guard-against-missing-drvdata-on-adsp-recovery.patch
+e13944122336526e9a898c3e1fb0748b946cdeb0b8bc774dd57d850899e3538e078017feb7053eba0aa3ca657eca11b02bd80438d189f6be33372e6f5ec1974b  0022-arm64-dts-qcom-sm7150-xiaomi-sweet-route-headset-mic-adc2-via-tx-swr-adc0.patch
+755d5c804dc460410f10804e9fedaebdf42019dbab733e44f8be5205e45179eeaa5f9a671ae0732626e944f44f0a1c96c3f617833ae4b85b1858de6515d97cab  0023-asoc-qcom-q6voice-import-cs-voice-call-driver.patch
+6dacae221373d8242722f0f33b2a0d7606f5c8d11e1b126d91fa41edef19c1e9c4c83b917ad205f3fb7786a8e4b11da1505552438c77f9b8cc95da67f478b106  0024-arm64-dts-qcom-sm7150-add-q6voice-apr-services.patch
+76e4805f2253bac843b3bf4f472cdfa25d5fae04523a2df9e1c35b9b6182a4ebf2996bcd405a1a1762b79bb27f6ab91925626b3113526f384d7487133a2a61d3  0025-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-q6voice-call-audio.patch
+424c2c08440a3ffe14652352befa4fc7a443d2d9199d1df04178965be59104f88d0d193cfb6ed2ba4071d95180459fc4069c89cfb322153ff64ef08fda460a33  0026-asoc-qcom-q6voice-take-call-uplink-from-codec-dma.patch
+f1a65f4abcd5d2e394569195b488430f4ddb3b7f799983df6b92b8f847b2d4d8a48b53dc83b26d5d24569e1beb9e4456af6d5a1a490536bd58312cd67d0af290  0027-asoc-qcom-q6voice-implement-cvs-stream-and-volume-mute.patch
+6faecadaf44de91c1a8e8ab560ffd73cfceb0eaf44622a51e140322f7bdbc372f6d0defa72aad7547451a8d0e80c0b3ffc24372573f128364b5489315700c379  0028-asoc-qcom-q6voice-use-vendor-vocproc-topologies.patch
+e1b594e972fa8bc80fc3f0a154c8937e76efb306fe7721caa45e1f853b56db01c0ada03716b28df7f64fab1018b2e410936ce41f7e90ee142f0fadd932680243  0029-asoc-qcom-q6voice-pair-cvd-sessions-using-voicemode1-name.patch
+708256500a0b582f930131892150bce5a318328b9c355cd414b13e14fa4598628119e9ef6abb0be1e84f03832455b5b2e6694ad33eca7ff34fcabf48d5d2e8bc  0030-asoc-qcom-q6voice-default-tx-topology-to-passthrough.patch
+7d2b982abd8400c5f43a240860d6eb00d9bc364ed0b6be8f3ea6e6863f38fc4d8ea242fc5630c12886cf75db7d8761e9c30b8281e81afe7a995c37efee467c21  0031-asoc-qcom-q6voice-log-vocproc-ports-at-call-setup.patch
+140b3390765041d54deefe02b1455992c272c4f5f30bfc64b418af427a24042a43c9a1151ca154dc48df875a4468554ae5e411928fa47bef2981e10aa72d0bed  0032-asoc-qcom-q6voice-mute-call-uplink-in-dsp.patch
+80975497ac2c83724bec033e4989278d62b73817d1867f2d8c8804c81051a41fdce1ac7172113627db26a4ab9ef5ff7b013f0eae900fab914a1155a6a00033b4  0033-asoc-qdsp6-q6asm-dai-remember-open-but-not-running-stream.patch
+a878aca7b874272af0661fff1e8624453433c85b190ddd17a451a3a810432ae3276a4f6db3eb7f31d468241378ca82e6f34802b3cd1ed4c74db0fed3be30d95a  0034-asoc-qdsp6-q6routing-rebuild-adm-matrix-on-reroute.patch
+b4e680d20b4916418e4146b9dbe8a708bae1dab5b026dd5591fdc4824b6c4fd9e61056d7ac5a6d0296bba5d16e5da9070064b2942613899d1608104dc6c53590  0035-asoc-qdsp6-q6asm-dai-keep-session-on-unchanged-prepare.patch
+c4cd7d180e23a4a07653a6f6043a0e9481acaf69cd62e8e2dcae02a870789df5c6b9c20fab32c6af827067d4fbae9e95ab9c6efc11859e639514fc773ec83b9f  0036-asoc-qdsp6-q6asm-open-pcm-streams-with-media-format-v5.patch
+102b04a0639d101b5901ec51da004c30b589cad03205acf75b014984bee085a9d9ee31f2efc8114a4736e4673837d89b3f509ccd2dbbd96ac3f10563267c605c  0037-asoc-qdsp6-q6asm-popp-topology-knob.patch
+b7e3b211e2af7a4ea3eb9c7e5ba902266d00dba6c305e1828ab9c54a10ae94f4ef76a1ac38bad43c7e0e764bb65e18f0b5a871232cf0750b6c036e99401db0a0  0038-asoc-qdsp6-q6core-load-topology-modules-knob.patch
 "

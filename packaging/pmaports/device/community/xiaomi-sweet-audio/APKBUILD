@@ -5,21 +5,24 @@
 maintainer="xiaomi-sweet audio contributors"
 pkgname=xiaomi-sweet-audio
 pkgver=0.1.0
-pkgrel=3
+pkgrel=9
 pkgdesc="ALSA UCM config, AW88263S ACF firmware and suspend fixes for Xiaomi Redmi Note 10 Pro (sweet)"
 url="https://github.com/eternalshrinemaiden/pmos-xiaomi-sweet"
 arch="aarch64"
 license="BSD-3-Clause AND MIT"
-depends="alsa-ucm-conf-qcom-sm7150"
+depends="alsa-ucm-conf-qcom-sm7150 callaudiod q6voiced"
 makedepends="python3"
 options="!check !archcheck !strip"
 install="xiaomi-sweet-audio.post-install"
 source="
 	HiFi.conf
+	VoiceCall.conf
+	q6voiced
 	xiaomi-XiaomiRedmiNote10Pro.conf
 	aw882xx_pid_2032_acf.txt
 	mk-acf.py
 	91-bt-uart-no-wakeup.rules
+	92-sdw-no-pm.rules
 	50-adsp-sensorspd.sh
 	xiaomi-sweet-audio.post-install
 "
@@ -33,24 +36,33 @@ build() {
 package() {
 	install -Dm644 "$srcdir/HiFi.conf" \
 		"$pkgdir"/usr/share/alsa/ucm2/Xiaomi/sweet/HiFi.conf
+	install -Dm644 "$srcdir/VoiceCall.conf" \
+		"$pkgdir"/usr/share/alsa/ucm2/Xiaomi/sweet/VoiceCall.conf
 	install -Dm644 "$srcdir/xiaomi-XiaomiRedmiNote10Pro.conf" \
 		"$pkgdir"/usr/share/alsa/ucm2/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf
+	install -Dm644 "$srcdir/q6voiced" \
+		"$pkgdir"/etc/conf.d/q6voiced
 	install -Dm644 "$builddir/aw882xx_pid_2032_acf.bin" \
 		"$pkgdir"/usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032_acf.bin
 	install -Dm644 "$builddir/aw882xx_pid_2032_acf.bin" \
 		"$pkgdir"/usr/lib/firmware/aw88261_acf.bin
 	install -Dm644 "$srcdir/91-bt-uart-no-wakeup.rules" \
 		"$pkgdir"/etc/udev/rules.d/91-bt-uart-no-wakeup.rules
+	install -Dm644 "$srcdir/92-sdw-no-pm.rules" \
+		"$pkgdir"/etc/udev/rules.d/92-sdw-no-pm.rules
 	install -Dm755 "$srcdir/50-adsp-sensorspd.sh" \
 		"$pkgdir"/usr/lib/systemd/system-sleep/50-adsp-sensorspd.sh
 }
 
 sha512sums="
-f0fe545ca13b8afa326fb60f2ee9ff1069b5fd709903995d86c3eab384a3bbce96c72b451cc290d7f4fdeb39a7ed453b81477b527d7657d62f1c36a646df0037  HiFi.conf
-f8d9a0ab6fcbca15376cf92aeb8f6d657864f9ae67b6e9d0db79ec13e458a4d18b9411d5ff0b62c1ebdd14c75c123d59d679ce877ea895692d08511fe719ce87  xiaomi-XiaomiRedmiNote10Pro.conf
+73f50b13bbd1de1198d3770cbb8a4006b391233a41c02e0f856da977dbe4e1f7101031e79776240f1ebaeebbb5c1d023bc0e052dec260052375408088b2b6a23  HiFi.conf
+c1d38d388b7d16ceb61c4ee1cb6629e0f89f1c8b7e871758adb19e91964c9899dff29bfccab9bda0d3d3e9e2f8a1eacd209684344c79f17a151869b3b8fc0795  VoiceCall.conf
+677e23250c2da7ba25fedd8e46b8e9954abc6da14a014460b1dfab1b10c889ff4bd1914f4f35acaefb60bce8a9d13c0826eaf7bcfb56860c135a07f4a9d63159  xiaomi-XiaomiRedmiNote10Pro.conf
+e3590e58a7efeb8c7c64e47563c7e52740985ad3c4eb6eb1403b1465e20288833024f56ff7b8c1ee0ebce47498488014d4fa3186249f4877b47d9f5afb8307a5  q6voiced
 e418f533aed071bfdf8e54096b64e50a9c9e4f48ade4ca30fc88b6245761d85a1deeab397c581f6735e476d4952f100ccafccb74fec81be024e81754eb5376f9  aw882xx_pid_2032_acf.txt
 9e005fc12c3e38e0dc5a9666d781af510982bdcc0dcc9964f6131419e58d76afc44ae2d09dfb353c4486c0dba214f73931905a1d18396bb424fca56df7ccecf3  mk-acf.py
 9ee7692189ea182b91d492631919d125d696f60b8437b090eba3c5dca97c6242cd3ef5e5d313776945c5b31c277ebfdeb0767540c909c61d893ed7a411b0ab59  91-bt-uart-no-wakeup.rules
+b2e19be263e2b1c1eb06b5b4aed2c3d7e111bd09a68321bd90b5eafd020dbec425b5b59eead44090d12979e95785945dbafab3580060b97e7666655b15906656  92-sdw-no-pm.rules
 0702b9bfecda6916cc120471c330f5d2690e6f176ba0d5594719890dd652f554d2a6d4532daa87c274c764c5924540bc87413947d04f0850bbbd77dc02ba67fb  50-adsp-sensorspd.sh
-88bcb37ef27427f28ef17da533030afe2b613c47d73d6846bc72a2a13b75c11f44880e47a381b7dd9c45a7aa0cb4719a6092056b7ff40f55cc8f12cd1d36984d  xiaomi-sweet-audio.post-install
+2bd826e407d5bc656897875082924e53cd143183a6cdb99f1324475982178782babf5ec96e300ee53ae97a553a2aa1163e25351b70d60c21cd8f8d487bc4641d  xiaomi-sweet-audio.post-install
 "

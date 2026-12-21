@@ -116,11 +116,32 @@ RequiresMountsFor=/mnt/vendor/persist
 ExecStart=
 ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-adsp -d adsp -s -R $FW_DIR -P $REGISTRY_DIR
 EOF
+# RootPD must finish its FastRPC INIT_ATTACH before sensorspd attaches to the
+# sensor PD. If both attach concurrently, the ADSP sensor_process PD stalls
+# during initialization in roughly half of boots (USER-PD DOG ~53 s after
+# boot). Serializing with a 1 s pause before sensorspd fixed 10/10 boots.
+rm -f /etc/systemd/system/hexagonrpcd-adsp-sensorspd.service.d/wait-rootpd.conf
+cat >/etc/systemd/system/hexagonrpcd-adsp-sensorspd.service.d/wait-rootpd.conf <<'EOF'
+[Unit]
+After=hexagonrpcd-adsp-rootpd.service
 
+[Service]
+ExecStartPre=/bin/sleep 1
+EOF
+
+# Keep the original multi-user ordering: starting these before sysinit can block
+# boot if /dev/fastrpc-adsp is delayed.
 systemctl daemon-reload
 systemctl enable mnt-vendor-persist.mount
 systemctl unmask hexagonrpcd-adsp-rootpd.service hexagonrpcd-adsp-sensorspd.service
+systemctl disable hexagonrpcd-adsp-rootpd.service hexagonrpcd-adsp-sensorspd.service >/dev/null 2>&1 || true
+rm -f /etc/systemd/system/hexagonrpcd-adsp-rootpd.service.d/early.conf \
+      /etc/systemd/system/hexagonrpcd-adsp-sensorspd.service.d/early.conf \
+      /etc/systemd/system/sysinit.target.wants/hexagonrpcd-adsp-rootpd.service \
+      /etc/systemd/system/sysinit.target.wants/hexagonrpcd-adsp-sensorspd.service \
+      /usr/local/sbin/hexagonrpcd-wait
 systemctl enable hexagonrpcd-adsp-rootpd.service hexagonrpcd-adsp-sensorspd.service
+systemctl daemon-reload
 
 if ! mountpoint -q "$PERSIST_DIR"; then
     mount /dev/disk/by-partlabel/persist "$PERSIST_DIR" || true

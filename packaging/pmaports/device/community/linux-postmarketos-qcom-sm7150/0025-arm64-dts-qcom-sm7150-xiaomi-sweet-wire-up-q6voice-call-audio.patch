@@ -1,0 +1,60 @@
+--- a/arch/arm64/boot/dts/qcom/sm7150-xiaomi-sweet.dts
++++ b/arch/arm64/boot/dts/qcom/sm7150-xiaomi-sweet.dts
+@@ -8,6 +8,7 @@
+ /dts-v1/;
+ 
+ #include "sm7150-xiaomi-common.dtsi"
++#include <dt-bindings/sound/qcom,q6voice.h>
+ 
+ /delete-node/ &wlan_msa_mem;
+ /delete-node/ &npu_mem;
+@@ -114,6 +115,36 @@
+ 			};
+ 		};
+ 
++		/*
++		 * Dedicated anchor playback front-end for the Voice Call UCM
++		 * verb's Earpiece/Speaker devices. It carries no call audio;
++		 * the CS-Voice hostless PCM only exists to start/stop the DSP
++		 * voice session, so userspace needs a real PCM to attach the
++		 * profile's ports and volume control to.
++		 */
++		mm4-dai-link {
++			link-name = "MultiMedia4";
++			cpu {
++				sound-dai = <&q6asmdai MSM_FRONTEND_DAI_MULTIMEDIA4>;
++			};
++		};
++
++		/*
++		 * Hostless front-end for CS (circuit-switched) voice calls.
++		 * Opening this PCM (via q6voiced on call start) powers up the
++		 * q6voice DSP session (MVM/CVS/CVP) that bridges the modem
++		 * vocoder to the codec AFE ports. No samples cross the CPU;
++		 * downlink goes to PRIMARY_MI2S_RX (AW88263S top/bottom
++		 * speakers) and uplink comes from TX_CODEC_DMA_TX_3
++		 * (WCD9375 AMIC1/ADC1 over SoundWire), set up by UCM.
++		 */
++		cs-voice-dai-link {
++			link-name = "CS-Voice";
++			cpu {
++				sound-dai = <&q6voicedai CS_VOICE>;
++			};
++		};
++
+ 		speaker_playback_dai {
+ 			link-name = "Primary Spkr Playback";
+ 			cpu {
+@@ -331,6 +362,12 @@
+ 		reg = <MSM_FRONTEND_DAI_MULTIMEDIA3>;
+ 		direction = <Q6ASM_DAI_TX>;
+ 	};
++
++	/* Playback-only anchor front-end for the Voice Call UCM profile. */
++	dai@3 {
++		reg = <MSM_FRONTEND_DAI_MULTIMEDIA4>;
++		direction = <Q6ASM_DAI_RX>;
++	};
+ };
+ 
+ &lpass_va_macro {

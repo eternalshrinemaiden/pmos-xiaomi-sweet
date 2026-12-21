@@ -26,6 +26,10 @@ The patches in `patches/linux/` apply to `sm7150-mainline/linux` tag `v7.1_rc3`
 | `0016-arm64-dts-qcom-sm7150-fix-wcd9375-reset-pinctrl.patch` | `sm7150.dtsi`: WCD9375 reset pin as GPIO (not `cdc_pdm_rx`), no forced level | Fold into the sm7150 WCD937x DTS series. |
 | `0017-arm64-dts-qcom-sm7150-xiaomi-common-pin-wcd9375-rails-to-1.8V.patch` | `sm7150-xiaomi-common.dtsi`: pin L10A/L15A rails to 1.8 V | Fold into the sm7150-xiaomi-common DTS series. |
 | `0018-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-wcd9375-microphone.patch` | sweet DTS: WCD9375/SoundWire, `MultiMedia2` + `WCD Capture` BE, mic routing, TX port mapping | Board-specific; submit to `sm7150-mainline/linux` after the SoC DTS and driver patches. |
+| `0019-arm64-dts-qcom-sm7150-xiaomi-sweet-add-wcd9375-headphone-playback.patch` | sweet DTS: `WCD Playback` BE (`RX_CODEC_DMA_RX_0` → `wcd9375 0`/`swr1`/`lpass_rx_macro`), MM2 playback + MM3 capture, HP routing | Board-specific; submit with the WCD9375 series. |
+| `0020-pinctrl-qcom-sm7150-lpass-lpi-fix-swr_rx_data-mux-on-gpio5.patch` | `pinctrl-sm7150-lpass-lpi`: put `swr_rx_data` in the correct function slot on `gpio5` | Generic pinctrl fix; submit with patch 0014. |
+| `0021-asoc-qcom-q6dsp-clocks-guard-against-missing-drvdata-on-adsp-recovery.patch` | `q6dsp-lpass-clocks`: guard prepare/unprepare/vote against missing drvdata | Local hardening for ADSP crash recovery; submit to ASoC QCOM. |
+| `0022-arm64-dts-qcom-sm7150-xiaomi-sweet-route-headset-mic-adc2-via-tx-swr-adc0.patch` | sweet DTS: route `ADC2_OUTPUT` to `TX SWR_ADC0` for AMIC2/headset mic | Board quirk; submit with the WCD9375 DTS series (mainline expected `TX SWR_ADC1` but sweet routes ADC2 to `TX SWR_ADC0`). |
 
 ## Notes for upstream ASoC review
 

@@ -75,9 +75,9 @@
 - [~] Speaker playback (основной динамик) — работает в ALSA и GNOME/PipeWire; проверить оба динамика/стерео и громкость.
 - [ ] Второй динамик/стерео (подключён `Speaker2`; проверить, что оба реально звучат).
 - [ ] Наушники 3.5 мм: воспроизведение (WCD9375 + SoundWire), jack detection, авто-переключение Speaker/Headphones.
-- [ ] Earpiece/receiver: воспроизведение в разговорном динамике (профиль Receiver у AW88263S? проверить маршрут).
-- [ ] Микрофоны устройства (нижний/верхний) через WCD9375/DMIC — захват звука, запись.
-- [ ] Микрофон гарнитуры (headset mic) и гарнитурный jack.
+- [x] Earpiece/receiver: верхний AW88263S (0x34) в ACF-профиле `Receiver`, нижний замьючен; UCM `Earpiece`.
+- [x] Микрофоны устройства: AMIC1/ADC1 (UCM `Mic`) и верхний AMIC3/ADC2 INP3 (UCM `Top Mic`); DMIC на sweet нет.
+- [x] Микрофон гарнитуры (AMIC2/ADC2 INP2, UCM `Headset Mic`) и гарнитурный jack.
 - [ ] Голосовой вызов: uplink/downlink аудио через modem+ADSP (в mainline не работает).
 - [ ] Управление громкостью/мьютом (микшер, аппаратные кнопки, сохранение состояния).
 - [ ] PipeWire/WirePlumber профили, default sink/source, UCM-интеграция.
@@ -358,3 +358,261 @@
   `RX_CODEC_DMA_RX_0`/`HPHL_OUT`/`HPHR_OUT` + UCM Headphones + MBHC jack),
   проверить верхний/DMIC микрофон, гарнитурный mic (AMIC2 с гарнитурой), earpiece,
   затем q6voice.
+
+## 2026-12-20: вторая SIM-карта — переключение слотов в ModemManager
+
+- Симптом: телефон «не видит» вторую SIM (в слоте 2, MegaFon); `mmcli -L`
+  показывает один модем, `mmcli -i` — обе SIM, но переключение
+  `mmcli --set-primary-sim-slot=2` (и выбор слота в GNOME Settings) было no-op:
+  модем в DSDS-режиме сообщал оба физических слота активными, а
+  `uim_switch_get_slot_status_ready()` в `src/mm-shared-qmi.c` брал последний
+  активный слот (logical 2) и считал, что слот 2 уже выбран.
+- Вторая причина: QMI `UIM Switch Slot` на этом firmware очищает provisioning
+  sessions (`Primary GW: session doesn't exist` → ModemManager ругается
+  `GW primary session index unknown`). `msm-modem-uim-selection` выбирает USIM
+  только при старте `ModemManager.service`, поэтому после runtime-переключения
+  сессия не восстанавливалась до ручного restart/перезагрузки.
+- Исправлено в ModemManager (commit `fcc9d19`, 1.25.95) одним патчем
+  `packaging/modemmanager/0001-sim-slot-switch-and-uim-session-selection.patch`
+  (`src/mm-shared-qmi.c`): при переключении использовать logical slot 1; после
+  `UIM Switch Slot` заново выбирать USIM-приложение на новом слоте как
+  `primary-gw-provisioning` через `UIM Change Provisioning Session` (AID и
+  slot-индекс берутся из `Get Card Status`, с ретраями до 15 с — card status
+  сразу после switch бывает пустым/устаревшим, а Change Session может вернуть
+  `Internal`). Патч также включает более ранний фикс выбора populated active
+  слота при загрузке (`0003-qmi-prefer-populated-active-SIM-slot`).
+- Собрано и установлено на телефоне: `/usr/sbin/ModemManager`; исходник/сборка
+  `/home/user/mm-fix`, `/home/user/mm-build`; бэкапы
+  `/home/user/mm-backup/ModemManager.pre-simfix-20261220-200934` и
+  `ModemManager.orig`; на телефоне доустановлены build-зависимости
+  (`build-base meson samurai pkgconf glib-dev dbus-dev systemd-dev polkit-dev
+  libqmi-dev libmbim-dev libgudev-dev`). `msm-modem-uim-selection` оставлен как
+  есть (работает при старте сервиса).
+- Проверено: `mmcli -m any --set-primary-sim-slot=2` → MegaFon (slot 2),
+  обратно `=1` → MTS (slot 1); оба переключения ~30 с, модем пересоздаётся и
+  регистрируется без ребута. Оставлен исходный активный слот 1 (MTS). В
+  `SimSlots` видны оба слота; одновременно ModemManager по-прежнему использует
+  только primary SIM (DSDS не поддерживается).
+
+## 2026-12-20: Фаза 3 — наушники работают, WIP по стабильности ADSP
+
+- **Наушники (3.5 мм) работают** — подтверждено пользователем: чистый тон 440 Гц в
+  наушниках, системные звуки изменения громкости GNOME слышны в наушниках.
+  - DTS (патч `0019`): добавлен `wcd-playback-dai-link` (`RX_CODEC_DMA_RX_0` →
+    `wcd9375 0`/`swr1 0`/`lpass_rx_macro 0`), `MultiMedia2` playback и
+    `MultiMedia3` capture; audio-routing `IN1_HPHL ← HPHL_OUT`,
+    `IN2_HPHR ← HPHR_OUT`; `dai@1` MM2 без direction (playback), `dai@2` MM3 с
+    `Q6ASM_DAI_TX`. Mic перенесён на `MultiMedia3`/`hw:0,2`.
+  - Pinctrl (патч `0020`): на `gpio5` функция `swr_rx_data` была в неверном слоте —
+    без исправления RX SoundWire чтения падали (`-EIO`, `read underflow`,
+    `DPN_PortCtrl register write failed`). После фикса + udev-правила playback
+    проходит без ошибок SWR.
+  - UCM `Headphones`: `RX_HPH PWR Mode LOHIFI`, `RX HPH Mode CLS_H_LOHIFI`,
+    `RX_MACRO RX0/1 MUX AIF1_PB`, `RX INT0/1_*`, `HPHL/HPHR_RDAC Switch`,
+    `HPHL/HPHR Volume 20` (было 14 — слишком тихо), `HPHL/HPHR Switch`,
+    `PlaybackPCM hw:0,1`, `JackControl "Headphone Jack"`, `JackHWMute "Speaker"`.
+    PipeWire автоматически делает default sink `HiFi__Headphones__sink` при
+    подключённых наушниках; `Headphone Jack=on`, `HPH Type=2`.
+  - Обязательный workaround SoundWire runtime PM: после autosuspend (3 с)
+    `qcom-soundwire` теряет чтения команд (`SWR CMD error`/`-EIO` на
+    `snd_soc_link_prepare`). `suspend/92-sdw-no-pm.rules` ставит
+    `power/control=on` для `62ed0000.soundwire`/`62ef0000.soundwire`; установлено
+    в `/etc/udev/rules.d/92-sdw-no-pm.rules`. Долгосрочно — чинить
+    `swrm_runtime_resume`.
+  - `scripts/build-modules.sh`/`install-modules.sh`: добавлены
+    `snd-q6dsp-common.ko` и прочие Phase 3 модули; `scripts/test-microphone.sh`
+    теперь явно играет в `HiFi__Speaker__sink` (наушники могут быть подключены).
+- **Патч 0021**: `q6dsp-lpass-clocks` guard от NULL `drvdata` в
+  `clk_q6dsp_prepare`/`unprepare`/`vote` (иначе при recovery ADSP был kernel oops
+  в `clk_q6dsp_prepare`, подвешивавший телефон). Модуль
+  `snd-q6dsp-common.ko` собран и установлен на телефоне
+  (`/usr/lib/modules/7.1.0-rc3-sm7150/kernel/sound/soc/qcom/qdsp6/`).
+- **Нерешённая проблема (важно):** ADSP `sensor_process` всё ещё падает в
+  `USER-PD DOG detects stalled initialization` ровно через ~53 с после загрузки,
+  примерно в половине загрузок. Патченный `hexagonrpcd` + `persist` + `-P` +
+  `chmod -R a+rwX /mnt/vendor/persist/sensors` реально пишут registry (файлы
+  обновляются), но в «плохих» загрузках `sensor_process` вообще не обращается к
+  `hexagonrpcd` до watchdog (в `journalctl -u hexagonrpcd-adsp-sensorspd` только
+  `Starting ... INIT_ATTACH_SNS`, затем `Broken pipe` через 39 с; в «хороших»
+  загрузках сразу идут запросы `Could not open /sys/devices/soc0/revision` и
+  краша нет). При активном playback в момент краша возможен kernel oops в
+  `qcom_swrm_cpu_reg_read`/`wcd937x_sdw_runtime_resume` при повторном probe карты
+  (карта не восстанавливается до ребута).
+  - Пробовали: (1) `-R`/`-P` + persist — помогает не всегда; (2) ранний старт
+    сервисов через `Before=sysinit.target` + `After=dev-fastrpc-adsp.device` —
+    attach в 14.5 с (ADSP up 13.1 с), краш всё равно случался; (3) последний
+    эксперимент: wrapper `/usr/local/sbin/hexagonrpcd-wait` (поллинг
+    `/dev/fastrpc-adsp` каждые 10 мс + `exec hexagonrpcd`) + drop-in
+    `early.conf` `DefaultDependencies=no`, `Requires=mnt-vendor-persist.mount`,
+    `After=mnt-vendor-persist.mount systemd-journald.socket`,
+    `Before=sysinit.target`, `ConditionPathExists=`; **после ребута с этим
+    изменением SSH не поднялся за 180 с** — вероятно, boot deadlock/зависание.
+    Телефон на момент остановки мог остаться в этом состоянии (нужен ребут
+    кнопкой питания; см. восстановление ниже).
+  - **Восстановление, если телефон не грузится:** через fastboot/SSH (если поднимется)
+    вернуть drop-in'ы к простому варианту без `Before=sysinit.target`/wrapper:
+    `override.conf` с `ExecStart=/usr/bin/hexagonrpcd -f /dev/fastrpc-adsp -d adsp
+    [-s] -R /usr/share/qcom/sm7150/Xiaomi/sweet -P /mnt/vendor/persist/sensors/registry/`;
+    удалить `early.conf` и `/usr/local/sbin/hexagonrpcd-wait`; вернуть symlink в
+    `multi-user.target.wants` (не `sysinit.target.wants`); либо временно
+    загрузиться со старым DTB/ядром из `/home/user/kbackup/phase3*`. Бэкапы:
+    `/home/user/kbackup/phase3/vmlinuz.pre-phase3`, `.../phase3-headphones/`.
+- **Установлено на телефон в этой сессии:** ядро с патчем 0020 (vmlinuz.efi
+  установлен в `/boot/vmlinuz`, бэкап в `phase3-headphones/vmlinuz.pre-rxmux`),
+  DTB с патчем 0019 (`/boot/dtbs/qcom/sm7150-xiaomi-sweet.dtb`), UCM
+  `HiFi.conf` (Headphones + Mic hw:0,2), модуль `snd-q6dsp-common.ko.zst` с 0021,
+  `/etc/udev/rules.d/92-sdw-no-pm.rules`, `/usr/local/sbin/hexagonrpcd-wait`,
+  drop-in'ы `override.conf`/`early.conf` (см. выше), патченный `hexagonrpcd`
+  (`/usr/bin`, бэкап `kbackup/phase3/hexagonrpcd/`), persist mount enabled.
+- **Репозиторий:** добавлены патчи `0019`–`0021` (в `series` и pmaports
+  APKBUILD, kernel `pkgrel=7`), `suspend/92-sdw-no-pm.rules`, обновлены
+  `build-modules.sh`/`install-modules.sh`, `scripts/install-configs.sh`,
+  `scripts/setup-hexagonrpcd.sh`, `scripts/hexagonrpcd-wait.sh`,
+  `scripts/test-microphone.sh`, UCM + packaging (`xiaomi-sweet-audio`
+  `pkgrel=6`), документация (`README*.md`, `docs/*.md`, `packaging/*`).
+  Изменения этой сессии **не закоммичены** (в прошлом коммите `031f65e` только
+  микрофон/стабильность). `make check-patches` (21 патч), `make check-packaging`,
+  `make check-acf` проходят.
+- **Следующие шаги:** починить/обойти детерминированно `sensor_process` stall
+  (сравнить успешные и неуспешные загрузки: порядок attach rootpd/sensorspd,
+  verbose `hexagonrpcd`, возможно нужен attach до ADSP sensor PD или иной
+  service ordering / другой commit hexagonrpc), затем hotplug наушников
+  (auto-switch Speaker↔Headphones), гарнитурный микрофон AMIC2/TRRS, earpiece,
+  верхний/DMIC микрофон; убрать udev-костыль через фикс `swrm_runtime_resume`.
+
+## 2026-12-21: авто-переключение наушников подтверждено; гарнитурный mic ждёт железо
+
+- Пользователь подтвердил: auto-switch Speaker ↔ Headphones при выдёргивании и
+  вставке 3.5 мм наушников работает.
+- Текущие наушники без микрофона; для проверки гарнитурного микрофона (AMIC2/TRRS,
+  `Mic Jack`) пользователь может подключить провод/гарнитуру с микрофоном.
+
+## 2026-12-21: гарнитурный микрофон (TRRS AMIC2/ADC2) работает
+
+- Пользователь подключил гарнитуру с микрофоном (4-контактный TRRS).
+- **Проверено:** `Headphone Jack=on`, `Mic Jack=on` (при 1.8 В micbias), UCM
+  `Headset Mic` с `JackControl "Mic Jack"` и `ConflictingDevice ["Mic"]`
+  автоматически заменяет источник в PipeWire на
+  `alsa_input.platform-sound.HiFi__Headset_Mic__source`; loopback-тон 440 Гц
+  через Speaker sink → `pw-record` default source даёт Goertzel ~87 (тот же
+  `scripts/test-microphone.sh` теперь проверяет гарнитурный mic при подключённой
+  гарнитуре). Прямой `arecord -D hw:0,2` с AMIC2/ADC2 тоже даёт 440.
+- **Важные находки:**
+  - `ADC2_OUTPUT` на sweet приходит на TX macro через `TX SWR_ADC0` (а не
+    `TX SWR_ADC1`, как в mainline-примерах): добавлен маршрут карты
+    `"TX SWR_ADC0", "ADC2_OUTPUT"` (патч `0022`, старые `TX SWR_ADC1/ADC2` убраны).
+    При неверном маршруте захват ADC2 давал ровно цифровую тишину после
+    стартового переходного процесса.
+  - MIC BIAS оставлен **1.8 В** (`qcom,micbias1-4-microvolt = 1800000`). Пробовали
+    стоковые 2.75 В (патч 0022 временно) — при них ломался MBHC: `Mic Jack=off`,
+    `HPH Type=1 (mono)`, `Impedance detect ramp error`, запись с гарнитуры всё
+    равно шла, но авто-выбор источника PipeWire не срабатывал. Вернули 1.8 В:
+    `Mic Jack=on`, авто-выбор работает, запись работает.
+  - UCM `Headset Mic`: ADC1_MIXER/ADC1 Switch выключаются, включаются
+    ADC2_MIXER, `ADC2 MUX=INP2`, ADC2 Switch, `ADC2 Volume 16`, `TX SMIC MUX0=ADC0`,
+    `TX DEC0 MUX=SWR_MIC`, `MultiMedia3 Mixer TX_CODEC_DMA_TX_3=1`,
+    `CapturePCM hw:0,2`. Встроенный `Mic` наоборот выключает ADC2.
+  - PipeWire при загрузке может не создать `Headphones` sink из-за гонки за
+    `hw:0,1` (`Resource busy`) и не выделить default source; помогает
+    `systemctl --user restart wireplumber` у владельца сессии (или повторный
+    hotplug). После рестарта появляются оба sink'а, default sink — Headphones.
+  - **Перезагрузка:** `systemctl reboot` иногда надолго зависает на shutdown
+    (SSH закрыт, ping идёт; журнал показывает остановку через ~163 с); для
+    ребутов лучше `echo s > /proc/sysrq-trigger; echo b > /proc/sysrq-trigger`
+    (или кнопка питания). Ранний старт hexagonrpcd (`early.conf`) откачен.
+- **Репозиторий:** патч `0022` (routing ADC2→TX SWR_ADC0; временный патч 0022 с
+  micbias удалён, нумерация 0022 занята routing-патчем), UCM `Headset Mic` +
+  комментарий, `scripts/setup-hexagonrpcd.sh` без раннего старта/wrapper,
+  удалён `scripts/hexagonrpcd-wait.sh`, обновлены `README*.md`, `docs/*.md`,
+  `packaging/*` (kernel `pkgrel=8`, audio `pkgrel=7`). На телефоне установлены
+  DTB с routing+1.8V, UCM; бэкапы в `/home/user/kbackup/phase3-headphones/`.
+- **Остаётся:** интермиттентный `sensor_process` stall ADSP (~половина загрузок,
+  до обращения к hexagonrpcd; после него карта мертва до ребута), earpiece,
+  верхний/DMIC микрофон, голосовые вызовы. Идея на будущее: сравнить хорошие/плохие
+  загрузки, возможно проблема в прошивке/тайминге инициализации ADSP, а не в
+  пользовательском пространстве.
+
+## 2026-12-21: earpiece, верхний микрофон, фикс гонки ADSP, тихие тесты
+
+- **Earpiece (разговорный динамик) работает.** Стоковый `mixer_paths_overlay_static.xml`
+  (именно sweet) направляет `handset` на верхний AW88263S `0x34`
+  (`aw_dev_0_prof = Receiver`, `aw_dev_0_switch = Enable`), а
+  `dtbo_19` отключает `wsa_macro`/`wsa_spkr_en` (`qcom,wsa-max-devs = <0>`) —
+  WSA881x на sweet нет. В ACF профили Music/Receiver уже были для обоих каналов;
+  драйвер `aw88261` выставляет их как enum-контролы `Speaker Profile Set` /
+  `Speaker2 Profile Set` (`Music`, `Receiver`).
+  - UCM `Earpiece` (ConflictingDevice `Speaker`, `PlaybackPCM hw:0,0`,
+    `PlaybackChannels 2`): `Speaker Profile Set = Receiver`,
+    `Speaker2 Profile Set = Music`, `Speaker PCM Playback Volume = 240`
+    (~−30 дБ), `Speaker2 = 0` (mute); DisableSequence возвращает Music/340.
+    `Speaker` тоже явно ставит Music/340/340.
+  - Проверено `alsaucm -c hw:0 dump/set _enadev Earpiece` и регистрами debugfs
+    во время воспроизведения: верхний `0x04=0x04c0`, `0x05=0x1140`, нижний
+    `0x04=0x3440`, `0x05=0x07c0` (mute); тихий loopback 440 Гц записан.
+- **Верхний микрофон (AMIC3/ADC2) работает.** В стоковом `handset-mic`
+  используются ADC1 (AMIC1) и ADC2 MUX INP3 (AMIC3); DMIC в sweet нет.
+  `AMIC3 -> ADC2 (MUX INP3) -> TX SWR_ADC0 -> TX DEC0 -> MultiMedia3 (hw:0,2)`
+  работает через UCM `Top Mic` (ConflictingDevice с `Mic` и `Headset Mic`,
+  CaptureVolume `ADC2 Volume`); добавлен `scripts/test-top-mic.sh` (тихий тон
+  440 Гц, Goertzel ~19 при пороге 10). Заодно исправлен `scripts/test-microphone.sh`:
+  `pw-record` теперь запускается через `PW` (от владельца phoc/greetd), иначе при
+  десктопе под greetd он шёл от `user` и писал пустой файл; пороги снижены под
+  тихий тон.
+- **Гонка ADSP `sensor_process` найдена и исправлена.** В «плохих» загрузках
+  `INIT_ATTACH_SNS` (sensorspd) успевал раньше `INIT_ATTACH` (rootpd); в
+  «хороших» rootpd подключался первым и sensorspd сразу получал запросы
+  (`Could not open /sys/devices/soc0/revision`). Причина — параллельные FastRPC
+  attach-вызовы на `/dev/fastrpc-adsp`. Drop-in
+  `/etc/systemd/system/hexagonrpcd-adsp-sensorspd.service.d/wait-rootpd.conf`:
+  `After=hexagonrpcd-adsp-rootpd.service` + `ExecStartPre=/bin/sleep 1`.
+  Подтверждено серией перезагрузок через SysRq: **10/10** без краша (до фикса
+  ~50% загрузок падали с `USER-PD DOG detects stalled initialization` через ~53 с,
+  после чего карта мертва до ребута). Скрипт `scripts/setup-hexagonrpcd.sh`
+  обновлён: пишет этот drop-in, убирает старый wrapper `hexagonrpcd-wait`.
+  На телефоне drop-in'ы rootpd/sensorspd обновлены (прямой `/usr/bin/hexagonrpcd`,
+  без wrapper). NB: пустой (0-байт) drop-in systemd считает «mask» — проверять
+  `systemctl show ... -p ExecStartPre`.
+- **Тихие тесты:** пользователь пожаловался на громкие тестовые тоны; амплитуда
+  в `scripts/test-four-tone.sh` и `scripts/test-microphone.sh` снижена
+  0.08 → 0.01 (Goertzel-пороги 30 → 10), для earpiece использованы volume 240 и
+  amplitude 0.01; усилители при необходимости можно вручную сбросить на 180.
+  При тестах не останавливать PipeWire/WirePlumber.
+- **Репозиторий:** UCM `Earpiece` + `Top Mic` (синхронизированы в
+  `packaging/pmaports/.../HiFi.conf` и `packaging/upstream/alsa-ucm-conf/...`,
+  `xiaomi-sweet-audio pkgrel=8`, sha512sums обновлены), `scripts/test-top-mic.sh`,
+  `Makefile` цель `test-top-mic`, `scripts/setup-hexagonrpcd.sh`,
+  `scripts/test-microphone.sh`, обновлены `README*.md`, `docs/hardware*.md`,
+  `docs/plan.md`, `packaging/README*.md`, `packaging/hexagonrpcd/README.md`,
+  `packaging/upstream/alsa-ucm-conf/README.md`. `make check-packaging` проходит.
+- **Остаётся:** голосовые вызовы (Фаза 4, q6voice), echo cancellation, Bluetooth
+  аудио и upstream-оформление (Фаза 5); убрать/заменить udev-костыль SoundWire
+  фиксом `swrm_runtime_resume`; проверить, нужен ли фикс гонки attach в самом
+  `hexagonrpcd`/юните pmaports.
+
+## 2026-12-21: SD-карта «не находится» — авто-монтирование в greeter (phrog/libphosh)
+
+- Симптом: в phosh пользователя `user` SD-карта не видна. Фактически карта
+  определяется ядром (`mmcblk2p1`, exFAT `android`), но смонтирована в
+  `/run/media/greetd/android` с `uid=114,gid=119` (каталог `/run/media/greetd`
+  — 750 root:root, пользователю недоступен).
+- Причина: прежняя маскировка `udiskie` для `greetd` не помогает, потому что
+  карту монтирует не он, а **`GtkMountManager` из libphosh/phrog** (в greeter
+  сессии `phrog` под uid 114): он вызывает udisks2 `Mount` по
+  `org.gnome.desktop.media-handling automount` (по умолчанию true). В greeter
+  сессии `udiskie` действительно не запускался. Session `greetd` активна на
+  seat0, поэтому polkit разрешает mount без аутентификации.
+- Исправлено на телефоне (2026-12-21):
+  - для `greetd` выставлено `org.gnome.desktop.media-handling automount=false`:
+    `sudo -u greetd env HOME=/var/lib/greetd XDG_CONFIG_HOME=/var/lib/greetd/.config dbus-run-session -- gsettings set org.gnome.desktop.media-handling automount false`
+    (в `/var/lib/greetd/.config/dconf/user`; у `user` остаётся `true`);
+  - добавлено правило polkit `/etc/polkit-1/rules.d/50-greeter-no-mount.rules`:
+    запрещает все действия `org.freedesktop.udisks2.*` для `subject.user == "greetd"`
+    (проверено `pkcheck --action-id org.freedesktop.udisks2.filesystem-mount --process <pid от greetd>` → «Not authorized»).
+  - размонтировано `sudo udisksctl unmount -b /dev/mmcblk2p1` и смонтировано
+    от `user` в `/run/media/user/android` (`uid=10000`, exFAT, 17 записей в корне).
+  - Для пользователя при входе карта должна автоматически монтироваться под
+    `user` (`phosh`/`libphosh` mount manager и `udiskie` в user-сессии видят
+    unmounted volume при старте); если после ребута не смонтируется — проверить
+    `findmnt /dev/mmcblk2p1` и `journalctl -b | grep -i udisk`.
+- Примечание: правило polkit и dconf `greetd` не отслеживаются apk; при
+  переустановке/сбросе профиля greetd проверить заново.

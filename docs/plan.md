@@ -57,7 +57,7 @@ Linux (`sm7150-mainline/linux`, `v7.1_rc3`). Основан на состоян�
       разводкой каналов; `cset` уровней оставлены 340 (на 340 звук стабильный;
       при 250 наблюдались обрывы/слишком тихий уровень). Громкость — софтом PipeWire.
 - [x] Прогнать штатный 4-тоновый тест (`scripts/test-four-tone.sh`, уровень снижен:
-      амплитуда 0.08, усилители 340, sink 70%). Итог: все 4 тона (ALSA 440, ALSA 880,
+      амплитуда 0.01 (ранее 0.08), усилители 340, sink 70%). Итог: все 4 тона (ALSA 440, ALSA 880,
       PipeWire 880, PipeWire 440) отыграли полные ~2 с без обрывов; запись с микрофона
       ПК это подтверждает.
 
@@ -101,7 +101,8 @@ Linux (`sm7150-mainline/linux`, `v7.1_rc3`). Основан на состоян�
 временный git-индекс (независимо от состояния рабочего дерева `KERNEL_SRC`).
 Известный внешний дефект `hexagonrpcd` 0.4.0 (ADSP `sensor_process` падал по
 USER-PD DOG из-за read-only sensor registry) закрыт в Фазе 3: патченный
-`hexagonrpcd` + монтирование `persist` — см. `scripts/setup-hexagonrpcd.sh`.
+`hexagonrpcd` + `persist` + упорядочивание запуска sensorspd после rootpd
+(`scripts/setup-hexagonrpcd.sh`) дают 10/10 успешных загрузок; см. Фазу 3.
 
 **Критерий готовности:** 10/10 загрузок с рабочей картой ✔, 5/5 suspend/resume ✔,
 спам `check pll lock fail` убран ✔ (осталась одна агрегированная `start failure`
@@ -143,48 +144,115 @@ detection, гарнитурный микрофон, earpiece.
          `snd-soc-wcd937x`, `snd-soc-wcd937x-sdw`, `wcd-common/mbhc/classh`,
          `lpass-*-macro`, `soundwire-bus/qcom`; туда же добавлена сборка/установка
          `vmlinuz.efi` (pinctrl-фикс `0014` встроен в ядро).
-   - [x] UCM `Mic` на `MultiMedia2`/`hw:0,1` (`TX DEC0 MUX=SWR_MIC`,
-         `TX SMIC MUX0=ADC0`, `ADC1 Switch`); проверено `alsaucm` и PipeWire
-         (`Built-in Microphone`).
+   - [x] UCM `Mic` на `MultiMedia3`/`hw:0,2` (`TX DEC0 MUX=SWR_MIC`,
+         `TX SMIC MUX0=ADC0`, `ADC1 Switch`; изначально было на MM2/hw:0,1, затем
+         перенесено при добавлении WCD playback на MM2); проверено `alsaucm` и
+         PipeWire (`Built-in Microphone`).
    - [x] Проверить захват: WCD9375/SWR2 поднялись, `MultiMedia2 capture`,
          `sdw:2:...`/`sdw:3:...`, Headset Jack input; `AMIC1 -> ADC1 -> SoundWire TX
          -> DEC0 -> MultiMedia2` даёт живой сигнал. Проверено loopback: тон 440 Гц с
          динамика через AMIC1 (`scripts/test-microphone.sh`, Goertzel ~230,
-         после тона — шум). В первом тесте DMIC0/DMIC2 и AMIC2/ADC2 дали только
-         стартовый переход/тишину (без гарнитуры AMIC2 ожидаемо молчит); верхний
-         микрофон/DMIC ещё нужно проверить отдельно.
-   - [x] Стабильность ADSP: до этого ADSP `sensor_process` падал через ~53 с после
-         каждого старта (read-only sensor registry у `hexagonrpcd` 0.4.0), а с
-         WCD9375/SoundWire карта после этого не пересоздавалась
-         (`IRQ sync failed to resume: -16`, `failed to instantiate card -16`).
-         Исправлено: патченный `hexagonrpcd` (патчи `packaging/hexagonrpcd/0001–0006`),
-         монтирование `persist` в `/mnt/vendor/persist`, drop-in с
+         после тона — шум). DMIC0/DMIC2 в стоковой маршрутизации sweet
+         отсутствуют (дают тишину); второй встроенный микрофон — AMIC3 (ADC2).
+   - [x] Верхний микрофон (2026-12-21): `AMIC3 -> ADC2` (MUX `INP3`) ->
+         `TX SWR_ADC0` -> `TX DEC0` -> `MultiMedia3` (`hw:0,2`). В стоковом
+         `mixer_paths_overlay_static.xml` `handset-mic` использует ровно AMIC1
+         (ADC1) + AMIC3 (ADC2 INP3). UCM `Top Mic` (CapturePCM `hw:0,2`,
+         CaptureChannels 1, CaptureVolume `ADC2 Volume`, ConflictingDevice с
+         `Mic`/`Headset Mic`) проверен `scripts/test-top-mic.sh`: тихий тон
+         440 Гц с динамика, Goertzel ~19 (порог 10) при amplitude 0.01.
+   - [x] Стабильность ADSP (2026-12-21): до этого ADSP `sensor_process` падал
+         через ~53 с после каждого старта (read-only sensor registry у
+         `hexagonrpcd` 0.4.0), а с WCD9375/SoundWire карта после этого не
+         пересоздавалась (`IRQ sync failed to resume: -16`, `failed to
+         instantiate card -16`). Исправлено: патченный `hexagonrpcd` (патчи
+         `packaging/hexagonrpcd/0001–0006`), монтирование `persist` в
+         `/mnt/vendor/persist`, drop-in с
          `-R /usr/share/qcom/sm7150/Xiaomi/sweet -P /mnt/vendor/persist/sensors/registry/`,
          `chmod -R a+rwX` на `persist/sensors`; скрипт
-         `scripts/setup-hexagonrpcd.sh`. После фикса — 0 крашей ADSP за >100 с,
-         карта живёт; 4-тоновый тест проходит.
-2. **Наушники + jack detection**
-   - [ ] Playback BE через WCD9375 (`RX_CODEC_DMA_RX_0` → `swr1` → `lpass_rx_macro` →
-         `wcd937x RX`, `HPHL_OUT`/`HPHR_OUT`).
-   - [ ] UCM `Headphones`; проверить MBHC/jack (`wcd937x.c` содержит `wcd_mbhc` и
-         `snd_soc_jack`), довести до machine driver/UCM (`JackControl`, `JackHWMute`).
-   - [ ] Авто-переключение Speaker ↔ Headphones в WirePlumber/UCM.
-3. **Гарнитурный микрофон**
-   - [ ] AMIC2/3 + MIC BIAS, отдельный маршрут захвата.
-4. **Earpiece/receiver**
-   - [ ] По стоковому `mixer_paths_wcd9375.xml` выяснить тракт: в стоке `handset`
-         использует `WSA_CDC_DMA_RX_0`, `SpkrLeft`, `EAR SPKR PA Gain`, а в DTS есть
-         `wsa_macro` и `wsa881x` (SoundWire SWR0). Вероятно, earpiece — отдельный
-         WSA881x, а не AW88263S; проверить и добавить UCM `Earpiece`.
+         `scripts/setup-hexagonrpcd.sh`. Оставшийся stall (~половина загрузок,
+         `sensor_process` не запрашивал файлы) оказался гонкой FastRPC-attach:
+         в «плохих» загрузках sensorspd (`INIT_ATTACH_SNS`) успевал подключиться
+         раньше rootpd (`INIT_ATTACH`), в «хороших» — rootpd был первым.
+         Drop-in `wait-rootpd.conf` для sensorspd
+         (`After=hexagonrpcd-adsp-rootpd.service`, `ExecStartPre=/bin/sleep 1`)
+         дал 10/10 успешных загрузок (карта и sensorspd живы после >100 с,
+         запросы к registry идут). Ранний старт сервисов (`Before=sysinit.target`)
+         по-прежнему не используется (риск блокировки загрузки).
+2. **Наушники + jack detection** — базово выполнено 2026-12-20
+   - [x] Playback BE через WCD9375 (`RX_CODEC_DMA_RX_0` → `swr1` → `lpass_rx_macro` →
+         `wcd937x RX`), MM2 для WCD playback и MM3 для захвата (патч `0019`):
+         `wcd-playback-dai-link`, `MultiMedia2`/`MultiMedia3`, audio-routing
+         `IN1_HPHL ← HPHL_OUT`, `IN2_HPHR ← HPHR_OUT`, RX port mapping `<1 2 3 4 5>`.
+   - [x] Исправлен pinctrl RX SWR: на `gpio5` (`rx_swr_data`, data1) функция стояла
+         в неверном слоте (патч `0020`); без него RX SoundWire читал с ошибками
+         (`read underflow`, `DPN_PortCtrl` write failed, `-EIO`).
+   - [x] UCM `Headphones` (`hw:0,1`, `PlaybackChannels 2`) с `JackControl
+         "Headphone Jack"` и `JackHWMute "Speaker"`; EnableSequence по upstream:
+         `RX_HPH PWR Mode LOHIFI`, `RX HPH Mode CLS_H_LOHIFI`, `RX_MACRO RX0/1 MUX
+         AIF1_PB`, `HPHL/HPHR_RDAC Switch`, `HPHL/HPHR Volume 20`, `HPHL/HPHR Switch`.
+         Mic перенесён на `MultiMedia3` (`hw:0,2`).
+   - [x] Проверено с подключёнными наушниками: PipeWire автоматически выбирает
+         `HiFi__Headphones__sink` по jack, тон 440 Гц звучит чисто (проверено на слух
+         при sink 40%), системные звуки GNOME при изменении громкости идут в наушники;
+         `JackHWMute`/jack (`Headphone Jack=on`, `HPH Type=2`) работают.
+   - [x] Workaround runtime PM SoundWire: после autosuspend (3 с) контроллер
+         `qcom-soundwire` не восстанавливает команды чтения (ошибки `-5` при
+         `sdw_update_no_pm`); udev-правило `suspend/92-sdw-no-pm.rules` держит
+         `62ed0000.soundwire`/`62ef0000.soundwire` в `power/control=on` — без него
+         playback падает на `snd_soc_link_prepare`. Долгосрочно — исправить
+         `swrm_runtime_resume` в ядре.
+   - [x] Защита от зависания при падении ADSP: `clk_q6dsp_prepare` падал по NULL
+         (`dev_get_drvdata` = NULL у устаревшего clk при перерегистрации после
+         recovery), патч `0021` добавляет проверку. Эксперимент с ранним стартом
+         `hexagonrpcd` (`early.conf`, `Before=sysinit.target`) откачен: не помог и
+         рисковал блокировкой загрузки.
+   - [x] Авто-переключение Speaker ↔ Headphones при выдёргивании/вставке наушников
+         подтверждено пользователем (22.12).
+   - [x] Гарнитурный микрофон (TRRS AMIC2/ADC2) работает 21.12:
+         `AMIC2 → ADC2 → SoundWire TX (TX SWR_ADC0) → DEC0 → MultiMedia3`.
+         Эмпирически ADC2 приходит на `TX SWR_ADC0` (патч `0022`); прежний
+         mainline-маршрут `ADC2_OUTPUT → TX SWR_ADC1` давал цифровую тишину.
+         MIC BIAS оставлен 1.8 В: вариант 2.75 В (как в стоке) ломал MBHC
+         (Mic Jack off, impedance ramp errors). При 1.8 В `Headphone Jack=on`,
+         `Mic Jack=on`; UCM `Headset Mic` с `JackControl "Mic Jack"` и
+         `ConflictingDevice ["Mic"]` автоматически становится источником PipeWire
+         вместо встроенного микрофона. Loopback 440 Гц через PipeWire
+         (`Headset Microphone`) даёт Goertzel ~87.
+3. **Гарнитурный микрофон** — выполнено 2026-12-21
+   - [x] AMIC2/ADC2 + MIC BIAS2, маршрут захвата `TX SWR_ADC0` (патч `0022`),
+         UCM `Headset Mic`, авто-выбор источника по `Mic Jack`; проверено
+         loopback-тоном 440 Гц через PipeWire и на слух/в ALSA.
+4. **Earpiece/receiver** — выполнено 2026-12-21
+   - [x] Тракт определён: base `mixer_paths_wcd9375.xml` содержит WSA-маршрут, но
+         overlay sweet (`dtbo_19`) отключает `wsa_macro`/`wsa_spkr_en`
+         (`qcom,wsa-max-devs = <0>`), а `mixer_paths_overlay_static.xml` задаёт
+         `handset`: `aw_dev_0_prof = Receiver`, `aw_dev_0_switch = Enable` —
+         earpiece это верхний AW88263S (`0x34`) в ACF-профиле `Receiver`
+         (profile 10), нижний усилитель выключен. В ACF уже были профили
+         Music/Receiver для обоих каналов; драйвер `aw88261` отдаёт их как
+         `Speaker Profile Set` / `Speaker2 Profile Set` (enum `Music`, `Receiver`).
+   - [x] UCM `Earpiece` (`hw:0,0`, ConflictingDevice `Speaker`):
+         `Speaker Profile Set = Receiver`, `Speaker2 Profile Set = Music`,
+         `Speaker PCM Playback Volume = 240` (~−30 дБ), `Speaker2 = 0` (mute);
+         DisableSequence возвращает `Speaker`/`Speaker2` в Music/340.
+         `Speaker` EnableSequence явно возвращает Music/340. Проверено через
+         `alsaucm`/amixer и debugfs во время воспроизведения: верхний
+         `0x04=0x04c0`, `0x05=0x1140`, нижний `0x05=0x07c0` (mute). Скрипт
+         теста — тихий loopback 440 Гц (amplitude 0.01).
 
 **Критерий готовности:** запись с встроенного микрофона; наушники играют и
 переключаются автоматически; гарнитурный микрофон работает; earpiece работает;
 основной динамик не сломан.
 
-Статус на 2026-12-20: микрофон (AMIC1/ADC1) работает в ALSA и PipeWire, основной
-динамик не сломан, ADSP-стабильность на паузе WCD9375 починена. Следующие шаги —
-наушники (playback BE WCD9375 + jack/MBHC + UCM Headphones), гарнитурный микрофон
-(AMIC2 после подключения гарнитуры), earpiece и второй (верхний/DMIC) микрофон.
+Статус на 2026-12-21 (обновлено): встроенный микрофон (AMIC1/ADC1, `MultiMedia3`/`hw:0,2`),
+верхний микрофон (AMIC3/ADC2 INP3, UCM `Top Mic`), наушники (WCD9375 RX + jack
+detection + UCM `Headphones`, auto-switch), гарнитурный микрофон (AMIC2/ADC2 +
+UCM `Headset Mic`, auto-switch по `Mic Jack`) и earpiece (верхний AW88263S в
+профиле `Receiver`, UCM `Earpiece`) работают в ALSA и PipeWire/ALSA; основной
+динамик не сломан; обход runtime PM SoundWire внедрён; гонка attach ADSP
+устранена (10/10 загрузок). Остаются: голосовые вызовы (Фаза 4), голосовая
+маршрутизация/echo cancellation, Bluetooth-аудио и upstream-оформление (Фаза 5).
 
 ---
 

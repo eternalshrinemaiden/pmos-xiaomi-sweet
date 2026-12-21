@@ -1,0 +1,327 @@
+diff --git a/src/mm-shared-qmi.c b/src/mm-shared-qmi.c
+index d93698a..409d8e6 100644
+--- a/src/mm-shared-qmi.c
++++ b/src/mm-shared-qmi.c
+@@ -3350,6 +3350,8 @@ uim_get_slot_status_ready (QmiClientUim *client,
+     GArray              *physical_slots = NULL;
+     GArray              *ext_information = NULL;
+     GArray              *slot_eids = NULL;
++    guint                first_active_logical_id = 0;
++    guint                first_active_slot_number = 0;
+     guint                i;
+ 
+     self = g_task_get_source_object (task);
+@@ -3406,8 +3408,10 @@ uim_get_slot_status_ready (QmiClientUim *client,
+         slot_status = &g_array_index (physical_slots, QmiPhysicalSlotStatusSlot, i);
+         if (slot_status->physical_slot_status == QMI_UIM_SLOT_STATE_ACTIVE) {
+             sim_active = TRUE;
+-            ctx->active_logical_id = slot_status->logical_slot;
+-            ctx->active_slot_number = i + 1;
++            if (!first_active_slot_number) {
++                first_active_logical_id = slot_status->logical_slot;
++                first_active_slot_number = i + 1;
++            }
+         }
+ 
+         if (!slot_status->iccid->len) {
+@@ -3416,6 +3420,13 @@ uim_get_slot_status_ready (QmiClientUim *client,
+             continue;
+         }
+ 
++        /* Some DSDS firmwares report every physical slot as active, including
++         * empty slots. Prefer the first active slot that actually has a card. */
++        if (sim_active && !ctx->active_slot_number) {
++            ctx->active_logical_id = slot_status->logical_slot;
++            ctx->active_slot_number = i + 1;
++        }
++
+         /* This is supposed to be BCD, but some carriers have non-spec-compliant ICCIDs that use
+          * A-F characters as part of the operator-specific part of the ICCID. Parse it as hex and
+          * let mm_3gpp_parse_iccid take care of handling the A-F characters properly. */
+@@ -3460,6 +3471,11 @@ uim_get_slot_status_ready (QmiClientUim *client,
+     }
+     g_assert_cmpuint (ctx->sim_slots->len, ==, physical_slots->len);
+ 
++    if (!ctx->active_slot_number) {
++        ctx->active_logical_id = first_active_logical_id;
++        ctx->active_slot_number = first_active_slot_number;
++    }
++
+     g_task_return_boolean (task, TRUE);
+     g_object_unref (task);
+ }
+@@ -3495,6 +3511,19 @@ mm_shared_qmi_load_sim_slots (MMIfaceModem        *self,
+ /*****************************************************************************/
+ /* Set Primary SIM slot (modem interface) */
+ 
++typedef struct {
++    guint         slot_number;
++    guint         selection_retries;
++    QmiClientUim *client_uim;
++} SetPrimarySimSlotContext;
++
++static void
++set_primary_sim_slot_context_free (SetPrimarySimSlotContext *ctx)
++{
++    g_clear_object (&ctx->client_uim);
++    g_slice_free (SetPrimarySimSlotContext, ctx);
++}
++
+ gboolean
+ mm_shared_qmi_set_primary_sim_slot_finish (MMIfaceModem  *self,
+                                            GAsyncResult  *res,
+@@ -3503,6 +3532,177 @@ mm_shared_qmi_set_primary_sim_slot_finish (MMIfaceModem  *self,
+     return g_task_propagate_boolean (G_TASK (res), error);
+ }
+ 
++static void uim_switch_get_card_status_ready (QmiClientUim *client, GAsyncResult *res, GTask *task);
++
++static gboolean
++uim_switch_selection_retry_timeout (GTask *task)
++{
++    SetPrimarySimSlotContext *ctx;
++
++    ctx = g_task_get_task_data (task);
++    qmi_client_uim_get_card_status (ctx->client_uim,
++                                    NULL,
++                                    10,
++                                    NULL,
++                                    (GAsyncReadyCallback) uim_switch_get_card_status_ready,
++                                    task);
++    g_object_unref (task);
++    return G_SOURCE_REMOVE;
++}
++
++static void
++uim_switch_change_provisioning_session_ready (QmiClientUim *client,
++                                              GAsyncResult *res,
++                                              GTask        *task)
++{
++    g_autoptr(QmiMessageUimChangeProvisioningSessionOutput) output = NULL;
++    g_autoptr(GError)                                       error = NULL;
++    MMIfaceModem                                           *self;
++
++    self = g_task_get_source_object (task);
++
++    output = qmi_client_uim_change_provisioning_session_finish (client, res, &error);
++    if (!output || !qmi_message_uim_change_provisioning_session_output_get_result (output, &error)) {
++        SetPrimarySimSlotContext *ctx = g_task_get_task_data (task);
++
++        if (ctx->selection_retries < 15) {
++            ctx->selection_retries++;
++            mm_obj_dbg (self, "couldn't select USIM provisioning session after SIM slot switch (%s), retrying (%u/15)",
++                        error->message, ctx->selection_retries);
++            g_timeout_add_seconds (1, (GSourceFunc) uim_switch_selection_retry_timeout, g_object_ref (task));
++            return;
++        }
++        mm_obj_warn (self, "couldn't select USIM provisioning session after SIM slot switch: %s",
++                     error->message);
++    } else {
++        mm_obj_dbg (self, "USIM application selected as primary GW provisioning session");
++    }
++
++    g_task_return_boolean (task, TRUE);
++    g_object_unref (task);
++}
++
++static void
++uim_switch_get_card_status_ready (QmiClientUim *client,
++                                  GAsyncResult *res,
++                                  GTask        *task)
++{
++    g_autoptr(QmiMessageUimGetCardStatusOutput)             output = NULL;
++    g_autoptr(QmiMessageUimChangeProvisioningSessionInput)  input = NULL;
++    g_autoptr(GError)                                       error = NULL;
++    MMIfaceModem      *self;
++    GArray            *cards = NULL;
++    guint              slot_number;
++    guint              selected_slot_number = 0;
++    GArray            *selected_aid = NULL;
++    guint              i;
++
++    self = g_task_get_source_object (task);
++    {
++        SetPrimarySimSlotContext *ctx;
++
++        ctx = g_task_get_task_data (task);
++        slot_number = ctx->slot_number;
++    }
++
++    output = qmi_client_uim_get_card_status_finish (client, res, &error);
++    if (!output ||
++        !qmi_message_uim_get_card_status_output_get_result (output, &error) ||
++        !qmi_message_uim_get_card_status_output_get_card_status (output,
++                                                                  NULL, /* index_gw_primary */
++                                                                  NULL, /* index_1x_primary */
++                                                                  NULL, /* index_gw_secondary */
++                                                                  NULL, /* index_1x_secondary */
++                                                                  &cards,
++                                                                  &error)) {
++        SetPrimarySimSlotContext *ctx = g_task_get_task_data (task);
++
++        if (ctx->selection_retries < 15) {
++            ctx->selection_retries++;
++            mm_obj_dbg (self, "couldn't get card status after SIM slot switch (%s), retrying (%u/15)",
++                        error->message, ctx->selection_retries);
++            g_timeout_add_seconds (1, (GSourceFunc) uim_switch_selection_retry_timeout, g_object_ref (task));
++            return;
++        }
++        mm_obj_warn (self, "couldn't get card status after SIM slot switch: %s", error->message);
++        g_task_return_boolean (task, TRUE);
++        g_object_unref (task);
++        return;
++    }
++
++    /* Look for the USIM application on the newly activated slot first; fall
++     * back to any other present card if the target slot is not reported yet. */
++    for (i = 0; i < cards->len; i++) {
++        QmiMessageUimGetCardStatusOutputCardStatusCardsElement *card;
++        guint                                                  j;
++        gboolean                                               preferred;
++
++        preferred = (i + 1 == slot_number);
++        card = &g_array_index (cards, QmiMessageUimGetCardStatusOutputCardStatusCardsElement, i);
++        if (card->card_state != QMI_UIM_CARD_STATE_PRESENT || !card->applications)
++            continue;
++
++        for (j = 0; j < card->applications->len; j++) {
++            QmiMessageUimGetCardStatusOutputCardStatusCardsElementApplicationsElementV2 *app;
++
++            app = &g_array_index (card->applications,
++                                  QmiMessageUimGetCardStatusOutputCardStatusCardsElementApplicationsElementV2,
++                                  j);
++            if (app->type != QMI_UIM_CARD_APPLICATION_TYPE_USIM ||
++                !app->application_identifier_value ||
++                app->application_identifier_value->len == 0)
++                continue;
++
++            if (preferred || !selected_aid) {
++                selected_slot_number = i + 1;
++                selected_aid = app->application_identifier_value;
++            }
++            break;
++        }
++        if (selected_aid && selected_slot_number == slot_number)
++            break;
++    }
++
++    if (!selected_aid) {
++        SetPrimarySimSlotContext *ctx = g_task_get_task_data (task);
++
++        if (ctx->selection_retries < 15) {
++            ctx->selection_retries++;
++            mm_obj_dbg (self, "USIM application not ready yet after SIM slot switch, retrying (%u/15)",
++                        ctx->selection_retries);
++            g_timeout_add_seconds (1, (GSourceFunc) uim_switch_selection_retry_timeout, g_object_ref (task));
++            return;
++        }
++        mm_obj_warn (self, "no USIM application found after SIM slot switch");
++        g_task_return_boolean (task, TRUE);
++        g_object_unref (task);
++        return;
++    }
++
++    mm_obj_dbg (self, "selecting USIM application on SIM slot %u as primary GW provisioning session",
++                selected_slot_number);
++
++    input = qmi_message_uim_change_provisioning_session_input_new ();
++    qmi_message_uim_change_provisioning_session_input_set_session_change (
++        input,
++        QMI_UIM_SESSION_TYPE_PRIMARY_GW_PROVISIONING,
++        TRUE,
++        NULL);
++    qmi_message_uim_change_provisioning_session_input_set_application_information (
++        input,
++        (guint8) selected_slot_number,
++        selected_aid,
++        NULL);
++
++    qmi_client_uim_change_provisioning_session (
++        client,
++        input,
++        10,
++        NULL,
++        (GAsyncReadyCallback) uim_switch_change_provisioning_session_ready,
++        task);
++}
++
+ static void
+ uim_switch_slot_ready (QmiClientUim *client,
+                        GAsyncResult *res,
+@@ -3521,11 +3721,21 @@ uim_switch_slot_ready (QmiClientUim *client,
+                                      "SIM slot switch operation not needed");
+         else
+             g_task_return_error (task, g_steal_pointer (&error));
+-    } else {
+-        mm_obj_msg (self, "SIM slot switch operation request successful");
+-        g_task_return_boolean (task, TRUE);
++        g_object_unref (task);
++        return;
+     }
+-    g_object_unref (task);
++
++    mm_obj_msg (self, "SIM slot switch operation request successful");
++
++    /* After switching slots the modem clears the provisioning sessions; select
++     * the USIM application on the new slot as primary GW session again before
++     * triggering the modem reprobe. */
++    qmi_client_uim_get_card_status (client,
++                                    NULL,
++                                    10,
++                                    NULL,
++                                    (GAsyncReadyCallback) uim_switch_get_card_status_ready,
++                                    task);
+ }
+ 
+ static void
+@@ -3544,7 +3754,12 @@ uim_switch_get_slot_status_ready (QmiClientUim *client,
+     guint              slot_number;
+ 
+     self = g_task_get_source_object (task);
+-    slot_number = GPOINTER_TO_UINT (g_task_get_task_data (task));
++    {
++        SetPrimarySimSlotContext *ctx;
++
++        ctx = g_task_get_task_data (task);
++        slot_number = ctx->slot_number;
++    }
+ 
+     output = qmi_client_uim_get_slot_status_finish (client, res, &error);
+     if (!output ||
+@@ -3564,13 +3779,19 @@ uim_switch_get_slot_status_ready (QmiClientUim *client,
+     for (i = 0; i < physical_slots->len; i++) {
+         QmiPhysicalSlotStatusSlot *slot_status;
+ 
+-        /* We look for the currently ACTIVE SIM card only! */
++        /* With dual-SIM firmware both physical slots may be active at the same
++         * time (logical slot 1 is primary GW, logical slot 2 is secondary GW).
++         * We need the primary logical slot for the switch operation; otherwise
++         * requesting a switch to the secondary slot is mistaken for "already
++         * in the requested slot" and ignored. */
+         slot_status = &g_array_index (physical_slots, QmiPhysicalSlotStatusSlot, i);
+         if (slot_status->physical_slot_status != QMI_UIM_SLOT_STATE_ACTIVE)
+             continue;
+ 
+         active_logical_id = slot_status->logical_slot;
+         active_slot_number = i + 1;
++        if (slot_status->logical_slot == 1)
++            break;
+     }
+ 
+     if (!active_logical_id) {
+@@ -3615,7 +3836,14 @@ mm_shared_qmi_set_primary_sim_slot (MMIfaceModem        *self,
+         return;
+ 
+     task = g_task_new (self, NULL, callback, user_data);
+-    g_task_set_task_data (task, GUINT_TO_POINTER (sim_slot), NULL);
++    {
++        SetPrimarySimSlotContext *ctx;
++
++        ctx = g_slice_new0 (SetPrimarySimSlotContext);
++        ctx->slot_number = sim_slot;
++        ctx->client_uim = QMI_CLIENT_UIM (g_object_ref (client));
++        g_task_set_task_data (task, ctx, (GDestroyNotify) set_primary_sim_slot_context_free);
++    }
+ 
+     qmi_client_uim_get_slot_status (QMI_CLIENT_UIM (client),
+                                     NULL,

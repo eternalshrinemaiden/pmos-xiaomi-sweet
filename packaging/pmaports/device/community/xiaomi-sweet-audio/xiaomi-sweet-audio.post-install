@@ -5,5 +5,7 @@ cat <<'MSG'
 * register table; no vendor blob required).
 * Suspend fixes installed: Bluetooth UART wake is disabled (88c000.serial) and
 * hexagonrpcd-adsp-sensorspd is restarted after systemd suspend.
+* Voice Call UCM profile and /etc/conf.d/q6voiced are installed
+* (CS-Voice PCM hw:0,4; restart WirePlumber if it was not running).
 * Reboot after installing the patched kernel to load the new modules/firmware.
 MSG

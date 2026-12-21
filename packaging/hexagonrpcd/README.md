@@ -10,7 +10,11 @@ of unsupported FastRPC calls. Together with mounting `/mnt/vendor/persist` at
 `/mnt/vendor/persist` and pointing `hexagonrpcd-adsp-rootpd`/`-sensorspd` at the
 real registry, this lets the ADSP complete `SNS_REG_INIT`; without it the
 `sensor_process` PD watchdog fires ~53 s after boot and, with WCD9375/SoundWire
-active, the sound card cannot re-probe until reboot.
+active, the sound card cannot re-probe until reboot. In addition, `sensorspd`
+must attach to the sensor PD after `rootpd` has completed `INIT_ATTACH`
+(`wait-rootpd.conf`: `After=hexagonrpcd-adsp-rootpd.service` and
+`ExecStartPre=/bin/sleep 1`), otherwise the ADSP sensor initialization stalls in
+about half of boots.
 
 The patches originate from `woodyst/surya-pmos` (`packages/hexagonrpcd`,
 patches 0001–0006) and apply to GPL-3.0-or-later `hexagonrpc`; they are

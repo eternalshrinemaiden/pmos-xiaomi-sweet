@@ -40,7 +40,7 @@ with wave.open(path, 'wb') as w:
     w.setsampwidth(2)
     w.setframerate(sr)
     for i in range(n):
-        v = int(0.08 * 32767 * math.sin(2 * math.pi * freq * i / sr))
+        v = int(0.01 * 32767 * math.sin(2 * math.pi * freq * i / sr))
         w.writeframes(struct.pack('<hh', v, v))
 PY
 }

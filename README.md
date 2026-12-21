@@ -32,17 +32,46 @@ a decoded text register table (`firmware/acf/`) with a generator
 - **Boot stability:** 10/10 test reboots created the sound card; the old
   `deferred probe pending` messages were diagnosed as benign `-EPROBE_DEFER`.
 - **WCD9375 + SoundWire brought up (Phase 3):** LPASS VA/TX/RX macros, `swr1`/`swr2`,
-  and WCD9375 are wired in DTS (patches `0013`–`0018`). Capture path
-  `AMIC1 → ADC1 → SoundWire TX → DEC0 → MultiMedia2` works in ALSA and PipeWire
-  (`Built-in Microphone`); verified with a 440 Hz speaker-to-mic loopback
+  and WCD9375 are wired in DTS (patches `0013`–`0021`). Capture path
+  `AMIC1 → ADC1 → SoundWire TX → DEC0 → MultiMedia3` (`hw:0,2`) works in ALSA and
+  PipeWire (`Built-in Microphone`); verified with a 440 Hz speaker-to-mic loopback
   (`scripts/test-microphone.sh`). `WCD Capture` BE uses `TX_CODEC_DMA_TX_3`.
-- **ADSP crash workaround:** the `hexagonrpcd` 0.4.0 read-only sensor registry made
-  the ADSP `sensor_process` watchdog fire ~53 s after boot; with SoundWire active
-  that left the card dead (`failed to instantiate card -16`). `scripts/setup-hexagonrpcd.sh`
-  builds the patched daemon, mounts `persist` and points the hexagonrpcd services
-  at the writable registry; after that no ADSP crashes and the card stays up.
-- Not yet implemented: headphones (3.5 mm / WCD9375 playback + jack detection),
-  headset mic, earpiece/receiver, upper/DMIC microphone, voice-call audio.
+- **Headphones work (Phase 3):** WCD9375 RX playback (`MultiMedia2`/`hw:0,1` →
+  `RX_CODEC_DMA_RX_0` → `swr1`/`lpass_rx_macro` → `HPHL`/`HPHR`) with UCM
+  `Headphones`, `JackControl "Headphone Jack"`, `JackHWMute "Speaker"` and
+  automatic PipeWire sink selection. Verified with a clean 440 Hz tone and GNOME
+  volume sounds in the headphones. Required fixes: RX SoundWire pinctrl `gpio5`
+  mux (patch `0020`) and keeping the SoundWire controllers out of runtime
+  autosuspend (`suspend/92-sdw-no-pm.rules`) because command reads fail after
+  resume.
+- **Headset microphone works (Phase 3):** TRRS `AMIC2 → ADC2 → SoundWire TX`
+  routed via `TX SWR_ADC0` (patch `0022`; the mainline `TX SWR_ADC1` route gave
+  digital silence on sweet), MIC BIAS kept at 1.8 V (2.75 V broke MBHC detection).
+  UCM `Headset Mic` with `JackControl "Mic Jack"` / `ConflictingDevice ["Mic"]`
+  makes PipeWire auto-select `HiFi__Headset_Mic__source` when a headset is
+  plugged; verified with a 440 Hz speaker-to-headset-mic loopback. Auto-switch
+  Speaker ↔ Headphones was confirmed by the user.
+- **Earpiece works (Phase 3):** stock `mixer_paths_overlay_static.xml` routes
+  `handset` to the top AW88263S (`0x34`, `aw_dev_0_prof=Receiver`); the stock
+  `wsa_macro`/`wsa881x` nodes are disabled on sweet. UCM `Earpiece` switches
+  `Speaker Profile Set` to `Receiver`, mutes `Speaker2` (bottom amp) and plays
+  the same `hw:0,0`; verified via amp registers (`0x04=0x04c0`, `0x05=0x1140` on
+  top, `0x07c0` mute on bottom) and a quiet 440 Hz loopback.
+- **Top/upper microphone works (Phase 3):** WCD9375 `AMIC3 -> ADC2 (MUX INP3) ->
+  TX SWR_ADC0 -> MultiMedia3`; UCM `Top Mic` exposes it as a separate PipeWire
+  source (`scripts/test-top-mic.sh`). Sweet has no DMIC routes in stock; the
+  second built-in mic is AMIC3.
+- **ADSP crash workaround (fixed):** the `hexagonrpcd` 0.4.0 read-only sensor
+  registry made the ADSP `sensor_process` watchdog fire ~53 s after boot; with
+  SoundWire active that left the card dead (`failed to instantiate card -16`).
+  `scripts/setup-hexagonrpcd.sh` builds the patched daemon, mounts `persist` and
+  points the services at the writable registry. The remaining intermittent
+  `sensor_process` init stall was a race between the rootpd and sensorspd
+  FastRPC `INIT_ATTACH*` calls: starting sensorspd after rootpd with a 1 s pause
+  fixed 10/10 test boots. Patch `0021` guards `clk_q6dsp_prepare` against a NULL
+  drvdata oops during ADSP recovery. A reboot may also get stuck in systemd
+  shutdown; SysRq reboot is safer.
+- Not yet implemented: voice-call audio.
 
 ## Hardware / topology
 
@@ -56,10 +85,12 @@ a decoded text register table (`firmware/acf/`) with a generator
   `firmware/acf/aw882xx_pid_2032_acf.txt` and `scripts/mk-acf.py` generates the
   binary from it; the stock vendor blob is not tracked in git (see
   `firmware/README.md`).
-- WCD9375 codec is wired in the mainline sweet DTS (patches `0015`–`0018`) over
-  `swr1`/`swr2`; capture uses `AMIC1`/`ADC1` through `MultiMedia2` (`hw:0,1`).
-  Stock `handset` playback routing uses `wsa_macro`/`wsa881x` over SoundWire, so
-  the earpiece is still to be investigated in Phase 3.
+- WCD9375 codec is wired in the mainline sweet DTS (patches `0015`–`0019`) over
+  `swr1`/`swr2`; capture uses `AMIC1`/`ADC1` through `MultiMedia3` (`hw:0,2`),
+  headphone playback uses WCD9375 RX through `MultiMedia2` (`hw:0,1`).
+  Earpiece uses the top AW88263S (`0x34`) in the ACF `Receiver` profile (the
+  stock sweet overlay disables `wsa_macro`/`wsa881x`); the second built-in mic
+  is `AMIC3` -> `ADC2` (MUX `INP3`) -> `TX SWR_ADC0`.
 
 ## What was fixed
 
@@ -83,23 +114,30 @@ a decoded text register table (`firmware/acf/`) with a generator
 | `patches/linux/0016-arm64-dts-qcom-sm7150-fix-wcd9375-reset-pinctrl.patch` | `sm7150.dtsi`: mux the WCD9375 reset pin as GPIO instead of `cdc_pdm_rx` and stop forcing its level. |
 | `patches/linux/0017-arm64-dts-qcom-sm7150-xiaomi-common-pin-wcd9375-rails-to-1.8V.patch` | `sm7150-xiaomi-common.dtsi`: pin L10A/L15A to 1.8 V (WCD9375 `vdd-px`/`vdd-rxtx`/`vdd-buck`). |
 | `patches/linux/0018-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-wcd9375-microphone.patch` | Sweet DTS: add WCD9375/SoundWire nodes, `MultiMedia2` + `WCD Capture` DAI link, mic routing, TX port mapping `<2 2 3 4>`. |
+| `patches/linux/0019-arm64-dts-qcom-sm7150-xiaomi-sweet-add-wcd9375-headphone-playback.patch` | Sweet DTS: add `WCD Playback` BE (`RX_CODEC_DMA_RX_0` → `wcd9375 0`/`swr1`/`lpass_rx_macro`), `MultiMedia2` playback + `MultiMedia3` capture, HP audio-routing. |
+| `patches/linux/0020-pinctrl-qcom-sm7150-lpass-lpi-fix-swr_rx_data-mux-on-gpio5.patch` | `pinctrl-sm7150-lpass-lpi`: select `swr_rx_data` on `gpio5` in the correct function slot (without it RX SoundWire reads fail with `-EIO`). |
+| `patches/linux/0021-asoc-qcom-q6dsp-clocks-guard-against-missing-drvdata-on-adsp-recovery.patch` | `q6dsp-lpass-clocks`: guard `clk_q6dsp_prepare`/`unprepare` against missing drvdata to prevent a kernel oops during ADSP recovery/re-registration. |
+| `patches/linux/0022-arm64-dts-qcom-sm7150-xiaomi-sweet-route-headset-mic-adc2-via-tx-swr-adc0.patch` | Sweet DTS: route WCD9375 `ADC2_OUTPUT` to `TX SWR_ADC0` (shared with ADC1); required for AMIC2/headset mic capture on this hardware. |
 
 Userspace files:
 
 - `ucm/Xiaomi/sweet/HiFi.conf` and `ucm/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf` —
   ALSA UCM2 configuration for the `Redmi Note 10 Pro` sound card (2-channel
-  stereo route, fixed amplifier volume 340 = −5 dB).
+  stereo speaker, WCD9375 `Headphones` with jack detection/auto-switch, WCD9375
+  `Mic` on `MultiMedia3`; fixed amplifier volume 340 = −5 dB).
 - `firmware/acf/aw882xx_pid_2032_acf.txt` — decoded AW88263S ACF register table
   (provenance and legal notes in `firmware/README.md`); `scripts/mk-acf.py`
   builds the binary from it.
-- `suspend/91-bt-uart-no-wakeup.rules` and `suspend/50-adsp-sensorspd.sh` —
-  suspend/resume fixes for SM7150/sweet (disable Bluetooth UART wake, rearm
-  `hexagonrpcd-adsp-sensorspd` after resume).
+- `suspend/91-bt-uart-no-wakeup.rules`, `suspend/92-sdw-no-pm.rules` and
+  `suspend/50-adsp-sensorspd.sh` — suspend/resume and SoundWire runtime-PM fixes
+  for SM7150/sweet (disable Bluetooth UART wake, keep SoundWire controllers active
+  after resume bug, rearm `hexagonrpcd-adsp-sensorspd` after resume).
 - `scripts/setup-hexagonrpcd.sh` + `packaging/hexagonrpcd/` — builds a patched
   `hexagonrpcd` with writable sensor-registry support, mounts the `persist`
   partition at `/mnt/vendor/persist` and installs the service drop-ins required
   for stable WCD9375/SoundWire operation.
 - `scripts/test-microphone.sh` — speaker-to-mic loopback check via PipeWire.
+- `scripts/test-top-mic.sh` — direct ALSA loopback check for the top microphone (AMIC3/ADC2).
 - PipeWire/WirePlumber is used as the audio server; PulseAudio backend must be
   replaced by `postmarketos-base-ui-audio-backend-pipewire` (see below).
 
@@ -227,7 +265,7 @@ Standard check (do **not** stop PipeWire services during it):
 3. PipeWire-Pulse — 880 Hz via `paplay`
 4. PipeWire-Pulse — 440 Hz via `paplay`
 
-Tones are 2 s long at a quiet level (amplitude 0.08, amplifier volume 340,
+Tones are 2 s long at a very quiet level (amplitude 0.01, amplifier volume 340,
 sink volume 70%). Expected result: all four tones play at full length without
 cut-offs. The script detects the user owning the active graphical session and
 waits until WirePlumber releases the PCM device before the direct ALSA tones.
@@ -240,7 +278,12 @@ Microphone check:
 
 It plays a 440 Hz tone through the speaker for 2 s and records it through the
 PipeWire `Built-in Microphone` source (UCM `Mic` device), verifying the 440 Hz
-component; a successful run ends with `Microphone check OK`.
+component; a successful run ends with `Microphone check OK`. The top microphone
+(AMIC3/ADC2) has its own loopback check:
+
+```sh
+./scripts/test-top-mic.sh
+```
 
 ## Known issues / notes
 
@@ -255,9 +298,19 @@ component; a successful run ends with `Microphone check OK`.
   `sensor_process` watchdog fires ~53 s after boot (`USER-PD DOG detects stalled
   initialization`). Without WCD9375 this only reset the ADSP, but with SoundWire
   active the card then fails to re-instantiate (`IRQ sync failed to resume: -16`,
-  `failed to instantiate card -16`) until reboot. `scripts/setup-hexagonrpcd.sh`
-  installs a patched daemon with writable `-P` registry, mounts `persist` and adds
-  service drop-ins; verify with `dmesg` after >100 s uptime and `/proc/asound/cards`.
+  `failed to instantiate card -16`) until reboot; if playback is active during
+  recovery, patch `0021` avoids a `clk_q6dsp_prepare` NULL-deref oops/hang.
+  `scripts/setup-hexagonrpcd.sh` installs a patched daemon with writable `-P`
+  registry, mounts `persist` and adds the `-R`/`-P` service drop-ins. The
+  intermittent `sensor_process` init stall was a race between the two FastRPC
+  `INIT_ATTACH*` calls: sensorspd must attach after rootpd (`After=` plus a 1 s
+  `ExecStartPre` pause), which fixed 10/10 test boots. Check `/proc/asound/cards`
+  after >60 s uptime.
+- **SoundWire runtime PM:** `qcom-soundwire` command reads fail after runtime
+  autosuspend on this controller (3 s), breaking `snd_soc_link_prepare` with
+  `-EIO`/`read underflow`. The udev rule `suspend/92-sdw-no-pm.rules` keeps both
+  controllers at `power/control=on`; a proper fix should restore the command FIFO
+  state in `swrm_runtime_resume`.
 - **Log spam:** PLL retry spam is suppressed by patch `0006`; only an aggregated
   `start failure (-N)` is logged if the unrouted startup playback attempt cannot
   lock. Repeated handover interrupts are logged once (patch `0011`).
@@ -290,10 +343,11 @@ component; a successful run ends with `Microphone check OK`.
 
 - [x] Verify stereo on both speakers (top/bottom, L/R channel mapping)
 - [x] Replace the proprietary ACF blob with a decoded open register table + generator
-- [ ] Headphones (3.5 mm) playback + jack detection (WCD9375/SoundWire)
-- [ ] Earpiece/receiver and speakerphone routing (likely WSA881x + WCD9375)
-- [x] Built-in microphone capture (AMIC1/ADC1/WCD9375/SoundWire; headset/top mic TBD)
-- [ ] Upper/DMIC microphone and headset microphone
+- [x] Headphones (3.5 mm) playback + jack detection (WCD9375/SoundWire)
+- [x] Earpiece/receiver (top AW88263S Receiver profile via UCM `Earpiece`)
+- [x] Built-in microphone capture (AMIC1/ADC1/WCD9375/SoundWire)
+- [x] Headset microphone (TRRS AMIC2/ADC2; UCM `Headset Mic`, auto-switch by `Mic Jack`)
+- [x] Top/upper microphone (AMIC3/ADC2 MUX INP3; UCM `Top Mic`; sweet has no DMIC)
 - [ ] Voice-call audio (modem + ADSP; currently not working in mainline)
 - [ ] Volume/mute integration via UCM/PipeWire (hardware keys, remembered state)
 - [x] Suspend/resume stability: 5/5 real s2idle cycles with audio test after resume

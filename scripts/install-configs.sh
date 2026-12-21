@@ -16,8 +16,14 @@ fi
 install -d /usr/share/alsa/ucm2/Xiaomi/sweet
 install -m 644 "$REPO_DIR/ucm/Xiaomi/sweet/HiFi.conf" \
     /usr/share/alsa/ucm2/Xiaomi/sweet/HiFi.conf
+install -m 644 "$REPO_DIR/ucm/Xiaomi/sweet/VoiceCall.conf" \
+    /usr/share/alsa/ucm2/Xiaomi/sweet/VoiceCall.conf
 install -m 644 "$REPO_DIR/ucm/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf" \
     /usr/share/alsa/ucm2/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf
+
+# q6voiced: opens the hostless CS-Voice PCM (hw:0,4) when a call is active.
+install -d /etc/conf.d
+install -m 644 "$REPO_DIR/voice/q6voiced" /etc/conf.d/q6voiced
 
 TMP_ACF=
 cleanup() {
@@ -49,10 +55,14 @@ install -m 644 "$FW" /usr/lib/firmware/qcom/sm7150/xiaomi/sweet/aw882xx_pid_2032
 # Compatibility filename used if the DTS does not specify firmware-name.
 install -m 644 "$FW" /usr/lib/firmware/aw88261_acf.bin
 
-# Suspend/resume fixes for sweet (BT UART wake abort + ADSP sensorspd rearm).
+# Suspend/resume and SoundWire runtime-PM fixes for sweet (BT UART wake abort,
+# ADSP sensorspd rearm, keep SoundWire controllers active to avoid broken
+# command reads after runtime autosuspend).
 install -d /etc/udev/rules.d /usr/lib/systemd/system-sleep
 install -m 644 "$REPO_DIR/suspend/91-bt-uart-no-wakeup.rules" \
     /etc/udev/rules.d/91-bt-uart-no-wakeup.rules
+install -m 644 "$REPO_DIR/suspend/92-sdw-no-pm.rules" \
+    /etc/udev/rules.d/92-sdw-no-pm.rules
 install -m 755 "$REPO_DIR/suspend/50-adsp-sensorspd.sh" \
     /usr/lib/systemd/system-sleep/50-adsp-sensorspd.sh
 if [ -w /sys/bus/platform/devices/88c000.serial/power/wakeup ]; then

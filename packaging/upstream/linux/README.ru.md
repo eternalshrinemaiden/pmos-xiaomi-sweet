@@ -27,6 +27,10 @@
 | `0016-arm64-dts-qcom-sm7150-fix-wcd9375-reset-pinctrl.patch` | `sm7150.dtsi`: reset-пин WCD9375 как GPIO (не `cdc_pdm_rx`), без принудительного уровня | Включить в серию DTS sm7150 WCD937x. |
 | `0017-arm64-dts-qcom-sm7150-xiaomi-common-pin-wcd9375-rails-to-1.8V.patch` | `sm7150-xiaomi-common.dtsi`: L10A/L15A = 1.8 В | Включить в серию DTS sm7150-xiaomi-common. |
 | `0018-arm64-dts-qcom-sm7150-xiaomi-sweet-wire-up-wcd9375-microphone.patch` | DTS sweet: WCD9375/SoundWire, `MultiMedia2` + BE `WCD Capture`, маршруты микрофона, TX port mapping | Платозависимый; отправить в `sm7150-mainline/linux` после SoC DTS и драйверных патчей. |
+| `0019-arm64-dts-qcom-sm7150-xiaomi-sweet-add-wcd9375-headphone-playback.patch` | DTS sweet: BE `WCD Playback` (`RX_CODEC_DMA_RX_0` → `wcd9375 0`/`swr1`/`lpass_rx_macro`), MM2 playback + MM3 capture, HP routing | Платозависимый; отправлять вместе с серией WCD9375. |
+| `0020-pinctrl-qcom-sm7150-lpass-lpi-fix-swr_rx_data-mux-on-gpio5.patch` | `pinctrl-sm7150-lpass-lpi`: `swr_rx_data` на `gpio5` в правильном слоте функции | Общий фикс pinctrl; отправлять вместе с 0014. |
+| `0021-asoc-qcom-q6dsp-clocks-guard-against-missing-drvdata-on-adsp-recovery.patch` | `q6dsp-lpass-clocks`: защита prepare/unprepare/vote от отсутствующего drvdata | Локальная защита при recovery ADSP; отправить в ASoC QCOM. |
+| `0022-arm64-dts-qcom-sm7150-xiaomi-sweet-route-headset-mic-adc2-via-tx-swr-adc0.patch` | DTS sweet: `ADC2_OUTPUT` → `TX SWR_ADC0` для AMIC2/гарнитурного микрофона | Плата-специфичный quirk; отправить с серией DTS WCD9375 (mainline ожидает `TX SWR_ADC1`, но на sweet ADC2 приходит на `TX SWR_ADC0`). |
 
 ## Заметки для ревью в ASoC
 

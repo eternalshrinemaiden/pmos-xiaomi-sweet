@@ -54,8 +54,17 @@ for rel in \
     drivers/soundwire/soundwire-bus.ko \
     drivers/soundwire/soundwire-qcom.ko \
     sound/soc/qcom/qdsp6/q6asm.ko \
+    sound/soc/qcom/qdsp6/snd-q6dsp-common.ko \
     sound/soc/qcom/qdsp6/q6asm-dai.ko \
     sound/soc/qcom/qdsp6/q6afe.ko \
+    sound/soc/qcom/qdsp6/q6core.ko \
+    sound/soc/qcom/qdsp6/q6routing.ko \
+    sound/soc/qcom/qdsp6/q6voice-common.ko \
+    sound/soc/qcom/qdsp6/q6mvm.ko \
+    sound/soc/qcom/qdsp6/q6cvp.ko \
+    sound/soc/qcom/qdsp6/q6cvs.ko \
+    sound/soc/qcom/qdsp6/q6voice.ko \
+    sound/soc/qcom/qdsp6/q6voice-dai.ko \
     sound/soc/qcom/snd-soc-sm8250.ko \
     drivers/remoteproc/qcom_q6v5.ko \
     drivers/watchdog/qcom-wdt.ko

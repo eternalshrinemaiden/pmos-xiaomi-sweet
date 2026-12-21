@@ -4,7 +4,7 @@ KDIR ?= /home/user/kbuild
 # Expected SHA-512 of the generated 1304-byte ACF (identical to the stock blob).
 ACF_SHA512 := 8d18fbc6a6378b5e98bb4538d791cc9d19e00ef6acf1a7361f0331664e2850cbd3056fa8447ad8d300b8f540fac2c46588cdb7bfbe14e30dbc670fc603bb299e
 
-.PHONY: help check-patches apply-patches build-modules install-modules install-configs acf check-acf check-packaging test test-mic
+.PHONY: help check-patches apply-patches build-modules install-modules install-configs acf check-acf check-packaging test test-mic test-top-mic
 
 help:
 	@echo "Targets:"
@@ -18,6 +18,7 @@ help:
 	@echo "  check-packaging - verify packaging/ copies match patches/linux, ucm/ and firmware/acf/"
 	@echo "  test            - run the standard 4-tone speaker check on the phone"
 	@echo "  test-mic        - run the microphone loopback check (PipeWire) on the phone"
+	@echo "  test-top-mic    - run the top/upper microphone (AMIC3/ADC2) loopback check on the phone"
 
 check-patches:
 	@test -d "$(KERNEL_SRC)/sound/soc/codecs" || { echo "KERNEL_SRC not found: $(KERNEL_SRC)" >&2; exit 1; }
@@ -85,12 +86,21 @@ check-packaging:
 	cmp -s "$(REPO_DIR)/ucm/Xiaomi/sweet/HiFi.conf" \
 		"$(REPO_DIR)/packaging/pmaports/device/community/xiaomi-sweet-audio/HiFi.conf" || { \
 		echo "Out of sync: packaging UCM HiFi.conf" >&2; exit 1; }; \
+	cmp -s "$(REPO_DIR)/ucm/Xiaomi/sweet/VoiceCall.conf" \
+		"$(REPO_DIR)/packaging/pmaports/device/community/xiaomi-sweet-audio/VoiceCall.conf" || { \
+		echo "Out of sync: packaging UCM VoiceCall.conf" >&2; exit 1; }; \
 	cmp -s "$(REPO_DIR)/ucm/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf" \
 		"$(REPO_DIR)/packaging/pmaports/device/community/xiaomi-sweet-audio/xiaomi-XiaomiRedmiNote10Pro.conf" || { \
 		echo "Out of sync: packaging UCM card conf" >&2; exit 1; }; \
+	cmp -s "$(REPO_DIR)/voice/q6voiced" \
+		"$(REPO_DIR)/packaging/pmaports/device/community/xiaomi-sweet-audio/q6voiced" || { \
+		echo "Out of sync: packaging q6voiced config" >&2; exit 1; }; \
 	cmp -s "$(REPO_DIR)/ucm/Xiaomi/sweet/HiFi.conf" \
 		"$(REPO_DIR)/packaging/upstream/alsa-ucm-conf/ucm2/Xiaomi/sweet/HiFi.conf" || { \
 		echo "Out of sync: upstream UCM HiFi.conf" >&2; exit 1; }; \
+	cmp -s "$(REPO_DIR)/ucm/Xiaomi/sweet/VoiceCall.conf" \
+		"$(REPO_DIR)/packaging/upstream/alsa-ucm-conf/ucm2/Xiaomi/sweet/VoiceCall.conf" || { \
+		echo "Out of sync: upstream UCM VoiceCall.conf" >&2; exit 1; }; \
 	cmp -s "$(REPO_DIR)/ucm/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf" \
 		"$(REPO_DIR)/packaging/upstream/alsa-ucm-conf/ucm2/conf.d/sm8250/xiaomi-XiaomiRedmiNote10Pro.conf" || { \
 		echo "Out of sync: upstream UCM card conf" >&2; exit 1; }; \
@@ -113,3 +123,6 @@ test:
 
 test-mic:
 	"$(REPO_DIR)/scripts/test-microphone.sh"
+
+test-top-mic:
+	"$(REPO_DIR)/scripts/test-top-mic.sh"
